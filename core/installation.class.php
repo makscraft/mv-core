@@ -36,21 +36,23 @@ class Installation
 
         $registry = Registry::instance();
 
-        require_once static::$instance['directory'].'/config/setup.php';
-        require_once static::$instance['directory'].'/config/settings.php';
-        require_once static::$instance['directory'].'/config/models.php';
-        require_once static::$instance['directory'].'/config/plugins.php';
+        $mvConfigFiles = [
+            'setup' => static::$instance['directory'].'config/setup.php',
+            'settings' => static::$instance['directory'].'config/settings.php',
+            'models' => static::$instance['directory'].'config/models.php',
+            'plugins' => static::$instance['directory'].'config/plugins.php'
+        ];
 
         $mvSetupSettings['BootFromCLI'] = true;
         $mvSetupSettings['IncludePath'] = str_replace('\\', '/', static::$instance['directory']).'/';
         $mvSetupSettings['CorePath'] = __DIR__.DIRECTORY_SEPARATOR;
-        $mvSetupSettings['Models'] = $mvActiveModels;
-        $mvSetupSettings['Plugins'] = $mvActivePlugins;
+        $mvSetupSettings['Models'] = Registry::loadConfigurationFileData($mvConfigFiles['models']);
+        $mvSetupSettings['Plugins'] = Registry::loadConfigurationFileData($mvConfigFiles['plugins']);
 
         Registry::generateSettings($mvSetupSettings);
 
-        $registry -> loadSettings($mvMainSettings);
-        $registry -> loadSettings($mvSetupSettings);
+        $registry -> loadSettings(Registry::loadConfigurationFileData($mvConfigFiles['settings']));
+        $registry -> loadSettings(Registry::loadConfigurationFileData($mvConfigFiles['setup']));
         $registry -> loadEnvironmentSettings();
         $registry -> lowerCaseConfigNames();
         $registry -> createClassesAliases();
