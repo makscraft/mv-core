@@ -25,7 +25,7 @@ else
 	$mvCorePath = realpath(__DIR__.'/../core').DIRECTORY_SEPARATOR;
 }
 
-if(version_compare(phpversion(), '8.0', '<'))
+if(version_compare(phpversion(), '8.2', '<'))
 {
 	$message = 'Ensure the application runs on PHP version 8.0 or higher for full compatibility.';
 	include $mvCorePath.'../adminpanel/controls/under-maintenance.php';
@@ -52,6 +52,7 @@ require_once $mvCorePath.'service.class.php';
 require_once $mvCorePath.'filemanager.class.php';
 require_once $mvCorePath.'cache.class.php';
 require_once $mvCorePath.'debug.class.php';
+require_once $mvCorePath.'security.class.php';
 require_once $mvCorePath.'database.class.php';
 require_once $mvCorePath.'cache.class.php';
 require_once $mvCorePath.'cache_media.class.php';
@@ -106,7 +107,7 @@ if(isset($mvSetupSettings['Build']))
 	}
 }
 
-//Creating settings list if cache has not being found
+//Creating settings list if cache has not been found
 if(!isset($mvSetupSettings['LoadedFromCache']))
 {	
 	$mvSetupSettings['Models'] = Registry::loadConfigurationFileData($mvConfigFiles['models']);
@@ -122,6 +123,7 @@ $registry = Registry::instance();
 if(!isset($mvSetupSettings['LoadedFromCache']))
 {
 	Registry::generateSettings($mvSetupSettings);
+	$mvSetupSettings['SecurityPhpVersion'] = Security::checkPhpVersion();
 	
 	$registry -> loadSettings($mvSetupSettings);
 	$registry -> loadSettings(Registry::loadConfigurationFileData($mvConfigFiles['settings']));	
