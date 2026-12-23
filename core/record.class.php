@@ -121,9 +121,9 @@ class Record extends Content
 		
 		foreach($this -> content as $field => $value)
 		{
-			if($field == "id")
+			if($field === 'id')
 			{
-				$prepared_values["id"] = intval($value);
+				$prepared_values['id'] = intval($value);
 				continue;
 			}	
 			
@@ -185,29 +185,27 @@ class Record extends Content
 					continue;
 				}
 
-				$search = array("'", "\t");
-				$replace = array("&#039;", "");
-				$value = is_string($value) ? $value : "";
+				$search = ["'", "\t"];
+				$replace = ['&#039;', ''];
+				$value = is_string($value) ? $value : '';
 				$prepared_values[$field] = str_replace($search, $replace, $value);
 								
 				if(!$object -> getProperty('rich_text'))
 				{
-					$search = array("&", "<", ">", '"', "\\");
-					$replace = array("&amp;", "&lt;", "&gt;", "&quot;", "&#92;");		
+					$search = ["&", "<", ">", '"', "\\"];
+					$replace = ["&amp;", "&lt;", "&gt;", "&quot;", "&#92;"];
 					
 					$prepared_values[$field] = str_replace($search, $replace, $prepared_values[$field]);
 				}
 			}
-			else if($type == 'image' || $type == 'file')
+			else if($type === 'image' || $type === 'file')
 			{
-				if(preg_match("/^userfiles\/models\//", $value))
+				if(preg_match('/^userfiles\/models\//', $value))
 					$value = Service::addFileRoot($value);
 				
-				$object -> setRealValue($value, basename($value));
-				
-				if($new_path = $object -> copyFile(get_class($this -> model)))
+				if(null !== $path = $object -> setValue($value) -> saveUploadedFile(get_class($this -> model)))
 				{
-					$prepared_values[$field] = Service::removeFileRoot($new_path);
+					$prepared_values[$field] = Service::removeFileRoot($path);
 					
 					if($version >= 2.2)
 						$this -> content[$field] = $prepared_values[$field];
@@ -215,13 +213,12 @@ class Record extends Content
 				else
 					$prepared_values[$field] = '';
 			}
-			else if($type == 'multi_images')
+			else if($type === 'multi_images')
 			{
-				$object -> setValue($this -> content[$field]);
-				$object -> copyImages($this -> model -> getModelClass());
-				$prepared_values[$field] = $object -> getValue();
+				$object -> setValuesWithRoot($value) -> copyImages(get_class($this -> model));
+				$prepared_values[$field] = $object -> getValue() ?? '';				
 			}
-			else if($type == 'many_to_many')
+			else if($type === 'many_to_many')
 			{
 				$value = is_array($value) ? implode(',', $value) : $value;
 				$prepared_values[$field] = preg_replace('/[^\d\,]/', '', $value);
@@ -319,7 +316,7 @@ class Record extends Content
 		{	
 			$params = [];
 			$prepared_values = $this -> prepareContentValuesForUpdate();
-						
+									
 			foreach($prepared_values as $field => $value)
 				if($this -> model -> getElement($field))
 					$params[$field] = $value;

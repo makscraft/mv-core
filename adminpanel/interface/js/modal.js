@@ -63,7 +63,7 @@ $(document).ready(function()
 					$(_this_.form).submit();
 				else if(_this_.url)
 					location.href = _this_.url;
-				else if(_this_.event)
+				else if(_this_.event && typeof _this_.event == 'function')
 					_this_.event();
 			});
 		}
@@ -95,9 +95,9 @@ $(document).ready(function()
 	
 	close: function()
 	{
-		$("#overlay, #custom-modal-window").fadeOut(300, function()
+		$("#custom-modal-window").fadeOut(300, function()
 		{
-			$("#custom-modal-window").remove();
+			$("#overlay").fadeOut(300, function() { $("#custom-modal-window").remove() });
 		});
 		
 		this.form = this.url = this.event = false;

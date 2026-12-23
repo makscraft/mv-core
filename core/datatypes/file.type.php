@@ -4,50 +4,112 @@
  */
 class FileModelElement extends CharModelElement
 {
-	protected string $file_name = '';
-	
-	protected array $allowed_extensions = [];
-	
-	protected array $allowed_mime_types = [];
-	
 	protected string $files_folder = '';
-	
+
+	protected ?array $uploaded_file_data = null;
+
 	protected bool $transform_file_name = true;
 	
-	protected ?int $max_size = null;
-
 	protected ?int $multiple = null;
 
 	protected array $multiple_files = [];
 
-	protected ?int $max_width = null;
+	protected array $multiple_files_uploaded = [];
+
+	protected ?int $max_size = null;
+
+	protected array $allowed_extensions = [];
 	
-	protected ?int $max_height = null;	
+	protected array $allowed_mime_types = [];
 	
-	public function setAllowedExtensions($values)
+	public function setAllowedExtensions(array $values)
 	{
-		if(is_array($values))
-			$this -> allowed_extensions = $values;
+		$this -> allowed_extensions = $values;
  
 		return $this;
 	}
 	
-	public function setAllowedMimeTypes($values)
+	public function setAllowedMimeTypes(array $values)
 	{
-		if(is_array($values))
-			$this -> allowed_mime_types = $values;
+		$this -> allowed_mime_types = $values;
  
+		return $this;
+	}
+
+	public function setValue(mixed $file)
+	{
+		if(is_string($file) && $file !== '' && Security::checkFilePath($file))
+			$this -> value = $file;
+		else
+			$this -> value = null;
+        
+        return $this;
+	}
+
+	public function drop()
+	{
+		$this -> value = null;
+		$this -> error = null;
+		$this -> uploaded_file_data = null;
+		$this -> multiple_files = [];
+		$this -> multiple_files_uploaded = [];
+
 		return $this;
 	}
 		
 	public function validate()
 	{
-		if(!$this -> error)
+		if($this -> value === null && $this -> uploaded_file_data === null)
 		{
-			$this -> unique = false;
-			parent::validate();
-		}
+			if($this -> required)
+				parent::validate();
 			
+			return $this;
+		}
+
+		$is_image = get_class($this) === 'ImageModelElement';
+		
+		if(is_array($this -> uploaded_file_data))
+		{
+			if($this -> uploaded_file_data['error'] != UPLOAD_ERR_OK)
+			{
+				if($this -> uploaded_file_data['error'] == UPLOAD_ERR_INI_SIZE || 
+				   $this -> uploaded_file_data['error'] == UPLOAD_ERR_FORM_SIZE)
+				{
+					$this -> error = $this -> chooseError('max_size', '{too-heavy-'.($is_image ? 'image' : 'file').'}');
+				}
+				else if($this -> uploaded_file_data['error'] === 'bad-file')
+					$this -> error = '{wrong-filemanager-type}';
+				else
+					$this -> error = '{upload-file-error}';
+
+				return $this;
+			}
+
+			$extension = $this -> uploaded_file_data['extension'];
+			
+			if(count($this -> allowed_extensions) && !in_array($extension, $this -> allowed_extensions))
+				$this -> error = $this -> chooseError('allowed_extensions', '{wrong-'.($is_image ? 'images' : 'file').'-type}');
+			else if(count($this -> allowed_mime_types) && !in_array($this -> uploaded_file_data['mime_type'], $this -> allowed_mime_types))
+				$this -> error = $this -> chooseError('allowed_mime_types', '{wrong-filemanager-type}');
+			else if(!Security::checkFilePath($this -> uploaded_file_data['tmp_name']))
+				$this -> error = '{wrong-filemanager-type}';
+			else if($this -> max_size && $this -> max_size < filesize($this -> uploaded_file_data['tmp_name']))
+				$this -> error = $this -> chooseError('max_size', '{too-heavy-'.($is_image ? 'image' : 'file').'}');
+	  		else if(!$is_image)
+			{
+				if(!Security::checkFileMimeType($this -> uploaded_file_data['tmp_name'], '', $extension))
+					$this -> error = '{wrong-files-type}';				
+				else if(empty($this -> allowed_extensions) && !in_array($extension, Registry::get('AllowedFiles')))
+					$this -> error = '{wrong-files-type}';
+				else if(!$this -> max_size && filesize($this -> uploaded_file_data['tmp_name']) > Registry::get('MaxFileSize'))
+					$this -> error = $this -> chooseError('max_size', '{too-heavy-file}');
+			}
+		}
+		else if($this -> value)
+			if(self::checkTmpFileBeforeUpload($this -> value, $is_image) === false)
+				$this -> error = $this -> chooseError('allowed_mime_types', '{wrong-filemanager-type}');
+
 		return $this;
 	}
 
@@ -56,20 +118,43 @@ class FileModelElement extends CharModelElement
 		return BoolModelElement::createAdminFilterHtml($this -> name, $data);
 	}
 	
-	public function defineFolderEnd()
+	public function setUploadedFileData(?array $data)
 	{
-		$class_lower = strtolower(get_class($this));
-		$name = str_replace(['modelelement', '_model_element'], '', $class_lower);
+		$this -> value = null;
+		$this -> error = null;
+		$this -> uploaded_file_data = $data;
 
-		return $name.'s';
+		return $this;
+	}
+
+	public function moveUploadedFileIntoTmpDirectory()
+	{
+		if(!is_array($this -> uploaded_file_data) || !is_null($this -> value) || !is_null($this -> error))
+			return $this;
+
+		$data = $this -> uploaded_file_data;
+
+		if($this -> transform_file_name)
+			$name = Service::translateFileName($data['name']);
+		else
+			$name = Service::removeExtension(trim(str_replace(' ', '-', $data['name'])));
+
+		$name .= '-'.$data['hash'].'-'.Service::strongRandomString(5);
+		$this -> value = Registry::get('FilesPath').'tmp/uploads/'.$name.'.'.$data['extension'];
+
+		 //Copy the file into temporary folder
+		Filemanager::createDirectory(dirname($this -> value));
+		move_uploaded_file($data['tmp_name'], $this -> value);
+		chmod($this -> value, 0664);
+		
+		return $this;
 	}
 
 	public function packUploadedFileData()
 	{
 		$token = Registry::get('SecretCode');
-		$token = Service::createHash($this -> file_name.$token.$this -> value);
-
-		$value = [$this -> file_name, $this -> value, $token];
+		$token = Service::createHash($this -> value.filesize($this -> value).$token);
+		$value = [$this -> value, $token];
 		
 		return Service::encodeBase64(json_encode($value));
 	}
@@ -78,41 +163,35 @@ class FileModelElement extends CharModelElement
 	{
 		$value = json_decode(Service::decodeBase64($value), true);
 		
-		if(!is_array($value) || count($value) !== 3 || !is_file($value[1]))
+		if(!is_array($value) || count($value) !== 2 || !is_file($value[0]))
 			return null;
 
-		$token = Registry::get('SecretCode');
-		$token = Service::createHash($value[0].$token.$value[1]);
+		$token = Service::createHash($value[0].filesize($value[0]).Registry::get('SecretCode'));
 
-		if($token === $value[2])
-			return ['name' => $value[0], 'path' => $value[1]];
-		
-		return null;
+		return $token === $value[1] ? $value[0] : null;
 	}
 
 	public function displayHtml()
 	{
 		$html = '';
-		$arguments = func_get_args();
-		$form_frontend = (isset($arguments[0]) && $arguments[0] == "frontend");
+		$is_frontend = func_get_args()[0] ?? '' === 'frontend';
 
 		if($this -> value && file_exists($this -> value))
 		{
-			$size = $this -> file_name ? " (".I18n::convertFileSize(filesize($this -> value)).")" : "";
+			$file_name = preg_replace('/^(.+)\-\w{32}\-\w{5}(\.\w+)$/', '$1$2', basename($this -> value));
+			$size = ' ('.I18n::convertFileSize(filesize($this -> value)).')';
+			$css_class = $is_frontend ? 'file-params' : 'file-input';
 			
-			$css_class = $form_frontend ? "file-params" : "file-input";
-			
-			$html = "<div class=\"".$css_class."\">\n<span class=\"file\">".$this -> file_name;
-			$html .= $size."</span>\n";
+			$html = "<div class=\"".$css_class."\">\n<span class=\"file\">".$file_name.$size."</span>\n";
 			$html .= "<input type=\"hidden\" value=\"".$this -> packUploadedFileData()."\" ";
 			$html .= "name=\"value-".$this -> name."\" />\n";
 			
-			if($form_frontend)
+			if($is_frontend)
 				$html .= "<span class=\"delete file\">".I18n::locale('delete')."</span>\n";
 			else
 				$html .= "<span class=\"delete\" title=\"".I18n::locale('delete')."\"></span>\n";
 						
-			if(!$form_frontend)
+			if(!$is_frontend)
 			{
 				$html .= "<p><a target=\"_blank\" class=\"download\" href=\"";
 				$html .= Service::removeDocumentRoot($this -> value)."\">";
@@ -122,7 +201,7 @@ class FileModelElement extends CharModelElement
 			$html .= "</div>\n";
 		}
 		
-		$css_class = ($this -> value && file_exists($this -> value)) ? ($form_frontend ? " hidden" : " no-display") : "";
+		$css_class = $this -> value && file_exists($this -> value) ? ($is_frontend ? ' hidden' : ' no-display') : '';
 		
 		$html .= "<div class=\"file-input".$css_class."\"".$this -> addHtmlParams().">\n";
 		$html .= "<input type=\"file\" name=\"".$this -> name."\" value=\"\" />\n";
@@ -131,222 +210,104 @@ class FileModelElement extends CharModelElement
 		return $html;
 	}
 
-	public function displayMultipleHtml()
+	static public function checkTmpFileBeforeUpload(string $file, bool $is_image = false): bool|string
 	{
-		$html = "<div class=\"multiple-files-data\">\n";
-		$salt = Registry::get('SecretCode');
-
-		foreach($this -> multiple_files as $file)
-		{
-			$html .= "<div class=\"file-element\">\n";
-			$html .= "<span class=\"file\">".$file["name"]."</span>\n";
-			$html .= "<span class=\"delete multiple-file\">".I18n::locale('delete')."</span>\n";
-			$html .= "<input type=\"hidden\" value=\"".Service::serializeArray($file)."\" ";
-			$html .= "name=\"multiple-".$this -> name."-".md5($file["file"].$salt)."\" />\n";			
-			$html .= "</div>\n";
-		}
-
-		$html .= "<div class=\"file-input\"".$this -> addHtmlParams().">\n";
-		$html .= "<input type=\"file\" multiple name=\"".$this -> name."[]\" value=\"\" />\n";
-		$html .= $this -> addHelpText()."</div>\n";		
-
-		return $html."</div>\n";
-	}
-	
-	public function setRealValue($value, $file_name)
-	{
-		if(self::checkTmpFileBeforeUpload($value) === false)
-			return;
-		
-		if(is_file($value))
-		{
-			$this -> value = $value;
-			$this -> file_name = $file_name;
-		}
-		else
-			$this -> value = $this -> file_name = '';
-	}
-	
-	public function setValue($file_data)
-	{
-		if(!isset($file_data['name'], $file_data['tmp_name']) || !$file_data['name']) //File was not uploaded
-		{
-			$this -> value = $this -> file_name = '';
-			$this -> multiple_files = [];
-			
-			return $this;
-		}
-		
-		$image_type = (get_class($this) == 'ImageModelElement');		
-		$registry = Registry::instance();
-		$extension = Service::getExtension($file_data['name']);
-		
-		$max_image_size = $this -> max_size ? $this -> max_size : $registry -> getSetting("MaxImageSize");
-		$max_file_size = $this -> max_size ? $this -> max_size : $registry -> getSetting("MaxFileSize");
-
-		if($image_type)
-		{
-			$max_image_width = $this -> max_width ? $this -> max_width : $registry -> getSetting("MaxImageWidth");
-			$max_image_height = $this -> max_height ? $this -> max_height : $registry -> getSetting("MaxImageHeight");
-		}
-		
-		if(isset($file_data['error']) && $file_data['error']) //File uploading error process
-		{
-			if($file_data['error'] == 1) //If file is too heavy
-				if($image_type)
-					$this -> error = $this -> chooseError("max_size", '{too-heavy-image}');
-				else
-					$this -> error = $this -> chooseError("max_size", '{too-heavy-file}');
-		}		
-		else if(count($this -> allowed_extensions) && !in_array($extension, $this -> allowed_extensions))
-			$this -> error = $this -> chooseError("allowed_extensions", "{wrong-".($image_type ? "images" : "file")."-type}");
-		else if(count($this -> allowed_mime_types) && !in_array($file_data['type'], $this -> allowed_mime_types))
-			$this -> error = $this -> chooseError("allowed_mime_types", "{wrong-files-type}");
-		else if($image_type)
-		{
-			$default_images_mimes = $registry -> getSetting('DefaultImagesMimeTypes');
-			
-			if(!count($this -> allowed_extensions) && !in_array($extension, $registry -> getSetting('AllowedImages')))
-				$this -> error = '{wrong-images-type}';					
-			else if(!count($this -> allowed_mime_types) && !in_array($file_data['type'], $default_images_mimes))
-				$this -> error = '{wrong-files-type}';
-			else if(!Service::checkImageFile($file_data['tmp_name']))
-				$this -> error = '{wrong-files-type}';
-			else if($file_data['size'] > $max_image_size)
-				$this -> error = $this -> chooseError("max_size", '{too-heavy-image}');
-			else if($extension != "svg")
-			{
-				$size = @getimagesize($file_data['tmp_name']);
-				
-				//Takes size of image and checks for too big images
-				if($size[0] > $max_image_width)
-					$this -> error = $this -> chooseError("max_width", "{too-large-image}");
-				else if($size[1] > $max_image_height)
-					$this -> error = $this -> chooseError("max_height", "{too-large-image}");
-		  	}
-		}
-	  	else if(!$image_type)
-	  	{
-			if(!count($this -> allowed_extensions) && !in_array($extension, $registry -> getSetting('AllowedFiles')))
-				$this -> error = '{wrong-files-type}';
-	  		else if($file_data['size'] > $max_file_size)
-				$this -> error = $this -> chooseError("max_size", '{too-heavy-file}');
-	  	}		
-		
-		if($this -> error) //If it was any type of error we don't copy the file and go back
-			return $this;
-		
-		if($this -> transform_file_name)
-			$initial_name = Service::translateFileName($file_data['name']);
-		else
-			$initial_name = Service::removeExtension(trim($file_data['name']));
-		
-		$tmp_name = Service::randomString(30); //New name of file
-			
-		$this -> file_name = $file_data['name']; //Pass the name of file
-		
-		if($initial_name) //Add name of file in latin letters
-			$tmp_name = $initial_name."-".$tmp_name;
-			
-		//Path to copy the file
-		$this -> value = $registry -> getSetting('FilesPath')."tmp/".$tmp_name.".".$extension;
-		
-		if(is_uploaded_file($file_data['tmp_name']))
-			move_uploaded_file($file_data['tmp_name'], $this -> value); //Copy the file into temorary folder
-        	
-        return $this;
-	}
-
-	static public function checkTmpFileBeforeUpload($file)
-	{
-		if(!is_string($file) || $file === '')
+		if(!Security::checkFilePath($file))
 			return false;
 
-		$tmp_folder = Service::prepareRegularExpression(Registry::get('FilesPath').'tmp/');
-		$extension = Service::getExtension($file);
-		$deny = ['phtml', 'php', 'php3', 'php4', 'php5', 'inc', 'pl', 'pm', 'cgi', 'lib', 'py', 'asp', 'aspx', 
-				 'jsp', 'jspx', 'jsw', 'jsv', 'jspf', 'cfm', 'cfml', 'cfc', 'dbm'];
+		$is_image = $is_image || static::class == 'ImageModelElement' ? 'image' : '';
 
-		if(in_array($extension, $deny))
+		if(!Security::checkFileMimeType($file, $is_image))
 			return false;
 
-		if(strpos($file, '..') !== false || strpos($file, './') !== false || !is_file($file))
-			return false;
+		$tmp_folder = Registry::get('FilesPath').'tmp/uploads';
 
-		if(!preg_match('/^'.$tmp_folder.'[^\/]+$/', $file))
-			return 'moved';
+		if(realpath($tmp_folder) !== realpath(dirname($file)))
+			return 'moved';		
+
+		$hash = preg_replace('/^.+\-(\w{32})\-\w{5}\.\w+$/', '$1', basename($file));		
+		
+		if($hash !== Security::generateUploadedFileHash($file))
+			return false;
 
 		return true;
 	}
-	
-	public function copyFile(string $model_name = '')
-	{
-		$check = self::checkTmpFileBeforeUpload($this -> value);
 
-		//If we don't have the image file or it's the alredy uploaded image
-		if($check === false)
+	public function defineTargetDirectory(string $model_class = ''): string
+	{
+		if($model_class === '' && $this -> files_folder === '')
 			return '';
-		else if($check === 'moved')		
-			return $this -> value;
-		
-		$registry = Registry::instance();
-	
-		//Name of current model, or we upload via front form without model
-		$model_name = $model_name !== '' ? strtolower($model_name) : '';
-		
-		//Folder to copy file
-		if($model_name === '')
+
+		$directory = '';
+
+		if($this -> files_folder !== '')
 		{
-			$folder = preg_replace("/^\/?(.*)\/?$/", "$1", $this -> files_folder);
-			$path = $registry -> getSetting('FilesPath').$folder."/";
-		}
-		else //Admin panel file uploading
-			$path = $registry -> getSetting('FilesPath')."models/".$model_name."-".$this -> defineFolderEnd()."/";
-		
-		$counter = intval($registry -> getDatabaseSetting('files_counter')) + 1;
-		
-		if(strpos(basename($this -> value), "-") !== false)
-		{
-			$new_value = Service::removeExtension(basename($this -> value));
-			$new_value = substr($new_value, 0, -31);
-			
-			$extension = Service::getExtension($this -> value);
-			$extension = ($extension === "jpeg") ? "jpg" : $extension;
-			
-			$check_new_value = $path.$new_value.".".$extension;
-			
-			if(file_exists($check_new_value))
-				$new_value = $path.$new_value."-f".$counter.".".$extension;
-			else
-				$new_value = $check_new_value;
+			$directory = preg_replace('/^\/?(.*)\/?$/', '$1', $this -> files_folder);
+			$directory = trim(str_replace('.', '', $directory));
+			$directory = Registry::get('FilesPath').$directory.'/';
 		}
 		else
-			$new_value = $path."f".$counter.".".Service::getExtension($this -> value); //Simple name of file
-		
-		if(!file_exists($new_value)) //If this file was not copied before
 		{
-			if(!is_dir($path)) //Makes the target folder if needed
-				Filemanager::createDirectory($path);
-				
-			if(is_file($this -> value)) //Moves the file to the target folder
-				@rename($this -> value, $new_value);
+			$class_name = strtolower($model_class);
+			$type = str_replace(['modelelement', '_model_element'], '', strtolower(get_class($this))).'s';
+			$directory = Registry::get('FilesPath').'models/'.$class_name.'-'.$type.'/';
 		}
+
+		return $directory;
+	}	
+	
+	public function saveUploadedFile(string $model_class = ''): ?string
+	{
+		if($this -> value === null)
+			return null;
+
+		$check = self::checkTmpFileBeforeUpload($this -> value);
+
+		//If we don't have the valid file or it's the already uploaded file
+		if($check === false)
+			return null;
+		else if($check === 'moved')
+			return $this -> value;
+
+		$directory = $this -> defineTargetDirectory($model_class);
 		
-		$registry -> setDatabaseSetting('files_counter', $counter);
-		$this -> value = $new_value;
+		if($model_class !== Filemanager::class)
+			Filemanager::createDirectory($directory);
+
+		$extension = Service::getExtension($this -> value);
+		$extension = $extension === 'jpeg' ? 'jpg' : $extension;
+
+		$target_path = $directory.preg_replace('/^(.+)\-\w{32}\-\w{5}\.\w+$/ui', '$1', basename($this -> value));
+
+		if($model_class === '' && !in_array($this -> files_folder, ['files', 'images']))
+			$target_path .= '-'.Service::strongRandomString(5);
 		
-		return $new_value;
+		if(is_file($target_path.'.'.$extension))
+		{
+			$counter = intval(Registry::getDatabaseSetting('files_counter')) + 1;
+			$target_path .= '-'.$counter;
+			Registry::setDatabaseSetting('files_counter', $counter);
+		}
+
+		$target_path .= '.'.$extension;
+
+		if(!file_exists($target_path))
+		{
+			rename($this -> value, $target_path);
+			chmod($target_path, 0664);
+		}
+
+		$this -> value = is_file($target_path) ? $target_path : null;
+
+		return $this -> value;
 	}
 
 	public function removeFileRoot()
 	{
-		$this -> value = Service::removeFileRoot($this -> value);
-	}
+		if($this -> value !== null)
+			$this -> value = Service::removeFileRoot($this -> value);
 
-	public function deleteFile($file)
-	{
-		if(is_file($file))
-			@unlink($file);			
+		return $this;
 	}
 
 	//Multiple files processing
@@ -366,24 +327,48 @@ class FileModelElement extends CharModelElement
 		return $paths;
 	}	
 
-	public function setMultipleFiles($files)
+	public function setMultipleFiles(array $files)
 	{
-		if(is_array($files))
-			$this -> multiple_files = $files;
-
-		$this -> value = count($this -> multiple_files) ? count($this -> multiple_files) : '';
-	}
-
-	public function addMultipleFile($object)
-	{
-		if(is_file($object -> getProperty("value")))
-			$this -> multiple_files[] = [
-				"name" => $object -> getProperty("file_name"),
-				"file" => $object -> getValue()
-			];
-
-		$this -> value = count($this -> multiple_files) ? count($this -> multiple_files) : '';
+		$this -> multiple_files = $files;
+		$this -> value = empty($this -> multiple_files) ? null : $this -> getMultipleFilesPaths();
 
 		return $this;
 	}
+
+	public function addMultipleFile(FileModelElement|ImageModelElement $object)
+	{
+		if(is_file($object -> getProperty('value') ?? ''))
+			$this -> multiple_files[] = [
+				'name' => basename($object -> getValue()),
+				'file' => $object -> getValue()
+			];
+
+		$this -> value = empty($this -> multiple_files) ? null : $this -> getMultipleFilesPaths();
+
+		return $this;
+	}
+
+	public function displayMultipleFilesHtml()
+	{
+		$html = "<div class=\"multiple-files-data\">\n";
+		$salt = Registry::get('SecretCode');
+
+		foreach($this -> multiple_files as $file)
+		{
+			$file_name = preg_replace('/^(.+)\-\w{32}\-\w{5}(\.\w+)$/', '$1$2', basename($file['name']));
+
+			$html .= "<div class=\"file-element\">\n";
+			$html .= "<span class=\"file\">".$file_name."</span>\n";
+			$html .= "<span class=\"delete multiple-file\">".I18n::locale('delete')."</span>\n";
+			$html .= "<input type=\"hidden\" value=\"".Service::serializeArray($file)."\" ";
+			$html .= "name=\"multiple-".$this -> name."-".Service::fastHash($file['file'].$salt)."\" />\n";			
+			$html .= "</div>\n";
+		}
+
+		$html .= "<div class=\"file-input\"".$this -> addHtmlParams().">\n";
+		$html .= "<input type=\"file\" multiple name=\"".$this -> name."[]\" value=\"\" />\n";
+		$html .= $this -> addHelpText()."</div>\n";		
+
+		return $html."</div>\n";
+	}	
 }

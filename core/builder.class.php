@@ -85,13 +85,13 @@ class Builder
       	$this -> db = DataBase::instance(); //Manages database
       
 		//Starts the session if needed
-      	if($this -> registry -> get('SessionSupport') && !Service::sessionIsStarted())
-        	Session::start();
+      	if($this -> registry -> get('SessionSupport'))
+        	Session::lazyStart();
       
       	$this -> router = new Router(); //Object to analyze the requested page
       	
       	if(count($this -> router -> getUrlParts()) == 1) //Redirect to index page in some cases
-      		if($this -> router -> getUrlPart(0) == 'index' || $this -> router -> getUrlPart(0) == 'index.php')
+      		if($this -> router -> getUrlPart(0) === 'index' || $this -> router -> getUrlPart(0) === 'index.php')
       		{
       			Http::sendStatusCodeHeader(301);
       			header('Location: '.Registry::get('MainPath'));
@@ -168,9 +168,9 @@ class Builder
 	 */
 	public function reload(string $part = '')
 	{
-		$path = str_replace([$_SERVER['QUERY_STRING'], '?'], '', $_SERVER['REQUEST_URI']);
+		$path = str_replace([Http::fromServer('QUERY_STRING', ''), '?'], '', Http::fromServer('REQUEST_URI', ''));
 		
-		header("Location: ".$path.$part);
+		header('Location: '.$path.$part);
 		exit();		
 	}
 	

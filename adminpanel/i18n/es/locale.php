@@ -129,6 +129,8 @@ $regionalData = [
 		'add-param' => 'Añadir parámetro',
 		'remove-param' => 'Eliminar parámetro',
 		'download-file' => 'Descargar archivo',
+		'light-mode' => 'Modo claro',
+		'dark-mode'  => 'Modo oscuro',
 
 		/* Interface */
 		'language' => 'Idioma',

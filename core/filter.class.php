@@ -82,7 +82,7 @@ class Filter
 										$conditions[$key] = $_GET[$name."-cond-".$key];
 						
 						foreach(['from', 'to'] as $key)
-							if(isset($_GET[$name."-".$key]) && $_GET[$name."-".$key] !== '')
+							if(Http::fromGet($name.'-'.$key, '') !== '')
 								$checked_value[$key] = $this -> checkFieldValue($type, $_GET[$name."-".$key]);
 					}
 					else //Regular field
@@ -148,9 +148,9 @@ class Filter
 				$this -> fields[$name]['empty_value'] = I18n::locale('not-defined');
 		}		
 		
-		if(isset($_GET[$name]))
+		if(null !== $value = Http::fromGet($name))
 		{
-			$value = self::checkFieldValue($type, trim($_GET[$name]), $this -> fields[$name]);
+			$value = self::checkFieldValue($type, $value, $this -> fields[$name]);
 		
 			if($value != '')
 				$this -> fields[$name]['value'] = $value;
@@ -995,7 +995,7 @@ class Filter
    	        {
    	            $this -> fields[$field]["values_list"][$value] = $title;
    	            
-   	            if(isset($_GET[$field]) && $_GET[$field] == $value)
+   	            if(Http::fromGet($field) == $value)
    	                $this -> fields[$field]["value"] = $value;
    	        }
    	        
@@ -1088,11 +1088,11 @@ class Filter
    			
 			$checked_values = [];
    			
-			if(isset($_GET[$field]) && $_GET[$field] != '') //If we have glued keys in GET
+			if(Http::fromGet($field, '') !== '') //If we have glued keys in GET
 			{
 				$checked_values = [];
 				
-				foreach(explode(",", $_GET[$field]) as $value)
+				foreach(explode(',', Http::fromGet($field)) as $value)
 					if($value && isset($this -> fields[$field]["foreign_key"], $this -> fields[$field]["long_list"]) && 
 					   $this -> fields[$field]["long_list"])
 					{
@@ -1109,11 +1109,11 @@ class Filter
 			else
 			{
 		   		foreach($this -> fields[$field]["values_list"] as $key => $value)
-					if(isset($_GET[$field."-".$key]) && $_GET[$field."-".$key] == $key)
+					if(Http::fromGet($field.'-'.$key) == $key)
 						$checked_values[] = $key;
 						
 				if(count($checked_values))
-					$this -> fields[$field]["value"] = implode(",", $checked_values);						
+					$this -> fields[$field]["value"] = implode(',', $checked_values);						
 			}	
    		}
    		

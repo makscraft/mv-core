@@ -307,7 +307,7 @@ class Users extends Model
 		$password = $this -> elements['password'] -> getValue();
 		$password = $password ? $password : mb_strtolower(I18n::locale("no-changes"), "utf-8");
 		
-		if($email && isset($_POST["send_admin_info_email"]) && $_POST["send_admin_info_email"])
+		if($email && Http::fromPost('send_admin_info_email'))
 		{
 			$url = $this -> registry -> getSetting("HttpAdminPanelPath");
 			

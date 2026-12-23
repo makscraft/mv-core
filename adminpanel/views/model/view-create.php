@@ -15,13 +15,9 @@ if($model -> getParentId())
 $url_params = $back_url_params = $model -> getAllUrlParams(['parent','model','filter','pager']);
 $back_url_params .= '&action=index';
 
-if($current_tab = $model -> checkCurrentTab())
-	$url_params .= '&current-tab='.$current_tab;
-
 if(Http::isPostRequest() && 'create' === Http::fromGet('action'))
 {
 	$admin_panel -> user -> extraCheckModelRights($model -> getModelClass(), 'create');
-
 	$form_errors = $model -> getDataFromPost() -> validate();
 	
     if($admin_panel -> createCSRFToken() !== Http::fromPost('adminpanel_csrf_token'))
@@ -32,14 +28,11 @@ if(Http::isPostRequest() && 'create' === Http::fromGet('action'))
 
 	if(!$form_errors)
 	{
-		if(Http::fromGet('edit') !== null)
-			$url_params = str_replace('&current-tab='.$current_tab, '', $url_params);
-
 		$new_id = $model -> create();
 		$redirect = Registry::get('AdminPanelPath').'?'.$url_params;
 				
 		if(Http::fromGet('continue') !== null)
-			$redirect .= '&action=create';
+			$redirect .= '&action=create&cleanup';
 		else if(Http::fromGet('edit') !== null)
 			$redirect .= '&action=update&id='.$new_id;
 		else
@@ -77,9 +70,9 @@ include $registry -> getSetting('IncludeAdminPath')."includes/header.php";
 			    if($file_name = $model -> checkIncludeCode("action-top.php"))
 			   		include $file_name;
             ?>
-		   <form method="post" id="<?php echo $model -> getModelClass(); ?>" enctype="multipart/form-data" action="?<?php echo $url_params; ?>&action=create" class="model-elements-form">
+		   <form method="post" data-model="<?php echo $model -> getModelClass(); ?>" id="<?php echo $model -> getModelClass(); ?>" enctype="multipart/form-data" action="?<?php echo $url_params; ?>&action=create" class="model-elements-form">
               <?php
-              	  $form_html = $model -> displayModelFormInAdminPanel('create', $current_tab);
+              	  $form_html = $model -> displayModelFormInAdminPanel('create');
 			  	  
               	  if(is_array($form_html))
               	  	  echo $form_html[1];

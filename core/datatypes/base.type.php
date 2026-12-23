@@ -205,6 +205,14 @@ abstract class ModelElement
 	{
 		return array_key_exists($property, get_object_vars($this));
 	}
+
+	/**
+	 * Checks if the object contains file(s) or image(s) as a value.
+	 */
+	public function isFileContainingField()
+	{
+		return $this -> type === 'file' || $this -> type === 'image' || $this -> type === 'multi_images';
+	}
 	
 	/**
 	 * Sets property value if it exists.
@@ -220,14 +228,16 @@ abstract class ModelElement
 		
 		if($property === 'value')
 			return $this -> setValue($value);
-		
+		else if($property === 'max_size' && preg_match('/^\d+mb$/ui', $value))
+			$value = intval(substr($value, 0, -2)) * 1048576;
+				
 		if(array_key_exists($property, $properties))
 		{
 			if($property === 'min_max_length')
 			{
 				if(preg_match('/^\d+,\s*\d+$/', $value))
 				{
-					$numbers = explode(",", $value);
+					$numbers = explode(',', $value);
 					$this -> min_length = abs(intval(trim($numbers[0])));
 					$this -> max_length = abs(intval(trim($numbers[1])));
 				}
@@ -262,7 +272,7 @@ abstract class ModelElement
 		else
 			return $default_text;
 	}
-	
+		
 	/**
 	 * Returns html help text for object.
 	 */

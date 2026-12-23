@@ -12,7 +12,7 @@ class Editor
 
 	static public function createSecurityToken()
 	{
-		$token = $_SERVER['HTTP_USER_AGENT'].Registry::get('SecretCode').Http::getIpAddress();
+		$token = Http::getUserAgent().Registry::get('SecretCode').Http::getIpAddress();
 		
 		return Service::createHash($token, 'random');
 	}

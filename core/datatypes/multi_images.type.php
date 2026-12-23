@@ -1,6 +1,6 @@
 <?php
 /**
- * Multi images datatype class. Keeps images gallery in the one SQL table cell. 
+ * Multi images datatype class. Keeps image gallery in the single SQL table cell. 
  */
 class MultiImagesModelElement extends CharModelElement
 {
@@ -18,18 +18,18 @@ class MultiImagesModelElement extends CharModelElement
 	
 	public function setValue(mixed $value)
 	{
-		if(is_string($value))
+		if(is_string($value) && trim($value) !== '' && $value !== '[]')
 			$value = trim($value);
 		else if(is_array($value))
 			$value = json_encode($value);
 
-		$this -> value = $value;
+		$this -> value = $value ?? $value !== '[]' ? strval($value) : null;
+
+		return $this;
 	}
 
 	public function getOverriddenProperty(string $property)
 	{
-		$registry = Registry::instance();
-		
 		$settings = [
 			'max_size' => 'MaxImageSize', 
 			'max_width' => 'MaxImageWidth', 
@@ -40,28 +40,29 @@ class MultiImagesModelElement extends CharModelElement
 		
 		if(property_exists($this, $property) && array_key_exists($property, $settings))
 			if(is_array($this -> $property))
-				return count($this -> $property) ? $this -> $property : $registry -> getSetting($settings[$property]);
+				return count($this -> $property) ? $this -> $property : Registry::get($settings[$property]);
 			else
-				return $this -> $property !== null ? $this -> $property : $registry -> getSetting($settings[$property]);
+				return $this -> $property !== null ? $this -> $property : Registry::get($settings[$property]);
 	}
 	
 	public function validate()
 	{
-		if($this -> error)
+		if($this -> value === null)
+		{
+			if($this -> required)
+				parent::validate();
+			
 			return $this;
-
-		$this -> unique = false;
-
-		parent::validate();
+		}
 
 		$images = self::unpackValue($this -> value);
 		$checked = [];
 		
 		foreach($images as $image)
-			if(Service::checkImageFile($image['image']) && (Service::getExtension($image['image']) === 'svg' || @getimagesize($image['image'])))
+			if(Security::checkFileMimeType($image['image'], 'image') && Security::checkFilePath($image['image']))
 				$checked[] = $image;
 
-		$this -> value = json_encode($checked);
+		$this -> value = empty($checked) ? null : json_encode($checked);
 
 		return $this; 
 	}
@@ -73,9 +74,9 @@ class MultiImagesModelElement extends CharModelElement
 	
 	public function displayHtml()
 	{
-		$arguments = func_get_args();
+		$is_frontend = func_get_args()[0] ?? '' === 'frontend';
 		
-		if(isset($arguments[0]) && $arguments[0] === 'frontend')
+		if($is_frontend)
 			return $this -> displayHtmlInFrom();
 		
 		$html = "<div class=\"images-area\" id=\"area-images-".$this -> name."\">\n";
@@ -97,7 +98,7 @@ class MultiImagesModelElement extends CharModelElement
 				$src = $imager -> compress($image, 'admin', 150, 150);
 
 				$html .= "<div class=\"images-wrapper\">\n";
-				$html .= "<div class=\"controls\" id=\"".$image."\">\n";
+				$html .= "<div class=\"controls\" data=\"".$image."\">\n";
 				$html .= "<span class=\"first\" title=\"".I18n::locale("move-first")."\"></span> ";
 				$html .= "<span class=\"left\" title=\"".I18n::locale("move-left")."\"></span>";
 				$html .= "<span class=\"right\" title=\"".I18n::locale("move-right")."\"></span> ";
@@ -115,14 +116,13 @@ class MultiImagesModelElement extends CharModelElement
 
 		$maximum = ini_get('max_file_uploads');
 		$maximum = $maximum <= 20 ? $maximum : 20;
-		$value = $this -> value && $this -> value != '[]' ? base64_encode(strval($this -> value)) : '';
+		$value = $this -> value && $this -> value != '[]' ? Service::encodeBase64(strval($this -> value)) : '';
 		
 		$html .= "<div class=\"upload-buttons\">\n<div class=\"upload-one\" ";
-		$html .= "id=\"max-quantity-".$maximum."\">\n";
-		$html .= "<p class=\"upload-text\">".I18n::locale('maximum-files-one-time', ["number" => $maximum])."</p>\n";
-		$html .= "<input type=\"file\" multiple id=\"multi-images-".$this -> name."\" ";
-		$html .= "name=\"multi-images-".$this -> name."[]\" />\n";
-		$html .= "<div class=\"loading\"></div>\n";
+		$html .= "data-max-quantity=\"".$maximum."\">\n";
+		$html .= "<p class=\"upload-text\">".I18n::locale('maximum-files-one-time', ['number' => $maximum])."</p>\n";
+		$html .= "<input type=\"file\" multiple class=\"multi-images-upload\" accept=\"image/*\" ";
+		$html .= "data=\"".$this -> name."[]\" />\n";
 		$html .= "<input type=\"hidden\" name=\"".$this -> name."\" value=\"".$value."\" /></div>\n";
 		$html .= "</div></div>\n".$this -> addHelpText();
 		
@@ -132,19 +132,16 @@ class MultiImagesModelElement extends CharModelElement
 	public function displayHtmlInFrom()
 	{
 		$images = self::unpackValue($this -> value);
-
-		if(count($images))
-			$html = "<div class=\"form-multi-images-wrapper\">\n";
-		else
-			$html = '';
+		$has_value = !empty($images);
+		$html = $has_value ? "<div class=\"form-multi-images-wrapper\">\n" : '';
 
 		$imager = new Imager();
 		$salt = Registry::get('SecretCode');
 
 		foreach($images as $index => $image)
 		{
-			$src = $imager -> compress($image['image'], 'filemanager', 150, 150);
-			$hash = md5($salt.$image['image']);
+			$src = $imager -> compress($image['image'], 'front', 150, 150);
+			$hash = Service::fastHash($salt.$image['image']);
 			
 			$html .= "<div><img src=\"".$src."\" alt=\"".basename($image['image'])."\" />\n";
 			$html .= "<span class=\"delete multiple-image\">".I18n::locale('delete')."</span>\n";
@@ -152,13 +149,16 @@ class MultiImagesModelElement extends CharModelElement
 			$html .= "value=\"".basename($image['image'])."\" />\n</div>\n";
 		}
 
-		if(count($images))
+		if($has_value)
 			$html .= "</div>\n";
 
-		$pack = Service::encodeBase64(strval($this -> value));
-
 		$html .= "<input type=\"file\" multiple name=\"".$this -> name."[]\" id=\"multi-images-".$this -> name."\" />\n";
-		$html .= "<input type=\"hidden\" name=\"value-".$this -> name."\" value=\"".$pack."\" />\n";
+
+		if($has_value)
+		{
+			$pack = Service::encodeBase64(strval($this -> value));
+			$html .= "<input type=\"hidden\" name=\"value-".$this -> name."\" value=\"".$pack."\" />\n";
+		}
 
 		return $html;
 	}
@@ -166,142 +166,81 @@ class MultiImagesModelElement extends CharModelElement
 	public function uploadImage(mixed $file_data, mixed $value)
 	{
 		$input_value = self::unpackValue($value);
-		$extension = Service::getExtension($file_data['name']);
-		$extension = ($extension == "jpeg") ? "jpg" : $extension;
-		
-		if(!in_array($extension, $this -> getOverriddenProperty("allowed_extensions")) || 
-		   !is_uploaded_file($file_data['tmp_name']) || 
-		   !in_array($file_data['type'], $this -> getOverriddenProperty("allowed_mime_types")) || 
-		   !Service::checkImageFile($file_data['tmp_name']))
-		{
-			$this -> error = "wrong-images-type";
-			return;
-		}
-		
-		if((isset($file_data['error']) && $file_data['error'] == 1) || 
-		   (isset($file_data['size']) && $file_data['size'] > $this -> getOverriddenProperty("max_size")))
-		{
-			$this -> error = "too-heavy-image";
-			return;
-		}
-		
-		if($extension !== 'svg')
-		{
-			$size = @getimagesize($file_data['tmp_name']);
-			
-			//Takes size of image and checks for too big images
-			if(!$size || $size[0] > $this -> getOverriddenProperty("max_width") || 
-				$size[1] > $this -> getOverriddenProperty("max_height"))
-			{
-				$this -> error = "too-large-image";
-				return;
-			}
-		}
+		$properties = [];
 
-		$initial_name = Service::translateFileName($file_data['name']);
-		$tmp_name = Service::randomString(30); //New name of file
-		
-		if($initial_name) //Add name of file in latin letters
-			$tmp_name = $initial_name."-".$tmp_name;
-		
-		$tmp_name = Registry::get('FilesPath')."tmp/".$tmp_name.".".$extension;
-		move_uploaded_file($file_data['tmp_name'], $tmp_name);
-			
-		$input_value[] = ['image' => $tmp_name, 'comment' => ''];
-		
-		return [$tmp_name, $input_value];
+		foreach(['allowed_extensions', 'allowed_mime_types', 'max_size', 'max_width', 'max_height'] as $property)
+			$properties[$property] = $this -> getOverriddenProperty($property);
+
+		$object = new ImageModelElement($this -> getCaption(), 'image', $this -> name, $properties);
+		$object -> setUploadedFileData($file_data) -> validate();
+
+		if($object -> getError() === null)
+			$input_value[] = ['image' => $object -> moveUploadedFileIntoTmpDirectory() -> getValue(), 'comment' => ''];
+
+		return [
+			'value' => $object -> getValue(),
+			'error' => $object -> getError() ? Model::processErrorText([$this -> caption, $object -> getError()], $object) : null,
+			'input' => $input_value
+		];
 	}
 
-	public function defineTargetFolder(string $model_name = '')
+	public function defineTargetDirectory(string $model_name = '')
 	{
 		if($this -> files_folder)
 		{
 			$folder = preg_replace("/^\/?(.*)\/?$/", '$1', $this -> files_folder);
-			return	Registry::get('FilesPath').$folder.'/';
+			return Registry::get('FilesPath').$folder.'/';
 		}
 		else
-			return	Registry::get('FilesPath').'models/'.$model_name.'-images/';
+			return Registry::get('FilesPath').'models/'.strtolower($model_name).'-images/';
 	}
 
-	public function copyImages($model_name)
+	public function copyImages(string $model_name)
 	{
 		clearstatcache();
 		
-		$registry = Registry::instance();	
 		$images = self::unpackValue($this -> value);
-		$model_name = strtolower($model_name); //Name of current model
+		$model_name = strtolower($model_name);
 		
-		$path = $this -> defineTargetFolder($model_name); //Folder to copy file
-		$counter = intval($registry -> getDatabaseSetting('files_counter'));
-		
+		$directory = $this -> defineTargetDirectory($model_name);
+		Filemanager::createDirectory($directory);
 		$moved_images = [];
-		Filemanager::createDirectory($path);
 
 		foreach($images as $image)
 		{
-			$comment = $image['comment'] ?? '';
-			$image = $image['image'];
-			$check = FileModelElement::checkTmpFileBeforeUpload($image);
-				
-			if($check === true) //If image is located in temporary folder
-			{
-				if(strpos(basename($image), '-') !== false)
-				{
-					$new_value = Service::removeExtension(basename($image));
-					$new_value = substr($new_value, 0, -31);
-					$check_new_value = $path.$new_value.".".Service::getExtension($image);
-			
-					if(file_exists($check_new_value))
-						$moved_image = $path.$new_value."-f".(++ $counter).".".Service::getExtension($image);
-					else
-						$moved_image = $check_new_value;					
-				}
-				else
-					$moved_image = $path."f".(++ $counter).".".Service::getExtension(basename($image));
-				
-				if(!is_file($moved_image)) //Moves the file into model folder
-					@rename($image, $moved_image);
-						
-				$moved_images[] = ['image' => $moved_image, 'comment' => $comment];
-			}
-			else if($check === 'moved') //Image already uploaded
-				$moved_images[] = ['image' => $image, 'comment' => $comment];
-			else
-			{
-				$image = Service::addFileRoot($image);
-				
-				if(is_file($image))
-					$moved_images[] = ['image' => $image, 'comment' => $comment];
-			}
+			$params = ['files_folder' => $this -> files_folder];
+			$object = new ImageModelElement($this -> caption, 'image', $this -> name, $params);
+			$uploaded = $object -> setValue($image['image']) -> saveUploadedFile($model_name);			
+
+			if(is_file($uploaded ?? ''))
+				$moved_images[] = [
+					'image' => Service::removeFileRoot($uploaded),
+					'comment' => $image['comment'] ?? ''
+				];
 		}
-		
-		foreach($moved_images as $key => $image) //Cuts off the file root
-			$moved_images[$key]['image'] = Service::removeFileRoot($image['image']);
-		
-		$this -> value = json_encode($moved_images);
-		$registry -> setDatabaseSetting('files_counter', $counter);
+
+		$this -> value = empty($moved_images) ? null : json_encode($moved_images);
 	}
 	
-	public function deleteImages($images)
+	public function deleteImages(mixed $images)
 	{
 		$images = self::unpackValue($images);
 		
 		foreach($images as $image)
-		{
-			$image = Service::addFileRoot($image['images']);
-			
-			if(is_file($image))
-				@unlink($image);
-		}			
+			Filemanager::deleteFile(Service::addFileRoot($image['image']));
 	}
 	
-	public function setValuesWithRoot($images)
+	public function setValuesWithRoot(mixed $images)
 	{
 		$images = self::unpackValue($images);
 		
-		foreach($images as $key => $image) //Add current system file root for images
+		//Add current system file root for images
+		foreach($images as $key => $image)
 		{
-			$file = Service::addFileRoot($image['image']);
+			$file = $image['image'];
+
+			if(preg_match('/^userfiles\/models\//', dirname($file)))
+				$file = Service::addFileRoot($file);
 			
 			if(is_file($file))
 				$images[$key]['image'] = $file;
@@ -310,6 +249,8 @@ class MultiImagesModelElement extends CharModelElement
 		}
 			
 		$this -> value = json_encode($images);
+
+		return $this;
 	}
 	
 	static public function packValue(mixed $value)
@@ -373,19 +314,19 @@ class MultiImagesModelElement extends CharModelElement
 		return $result;
 	}
 
-	public function processMultipleImagesInForm($images, $old_value)
+	public function processMultipleImagesInForm(mixed $images, mixed $old_value)
 	{
 		$value = $errors = [];
 		$old = self::unpackValue($old_value);
 		$old = is_array($old) ? $old : [];
 		$salt = Registry::get('SecretCode');
-
+		
 		foreach($old as $image)
 			foreach($_POST as $key => $val)
-				if(preg_match('/^value-'.$this -> name.'-\d+-\w+$/', $key) && $val == basename($image['image']))
+				if(preg_match('/^value-'.$this -> name.'-\d+-\w+$/', $key) && $val === basename($image['image']))
 				{
 					$hash = preg_replace('/.*-(\w+)$/', '$1', $key);
-					$check = md5($salt.$image['image']);
+					$check = Service::fastHash($salt.$image['image']);
 
 					if($hash === $check)
 					{
@@ -393,25 +334,24 @@ class MultiImagesModelElement extends CharModelElement
 						continue 2;
 					}
 				}
-		
+
 		foreach($images as $image)
 		{
-			$this -> error = '';
-			$one = $this -> uploadImage($image, []);
+			$this -> error = null;
+			$uploaded = $this -> uploadImage($image, []);
 
-			if(isset($one[0]) && is_file($one[0]) && $this -> error === '')
-				$value[] = ['image' => $one[0], 'comment' => ''];
-
-			if($this -> error !== '')
+			if(isset($uploaded['value']) && is_file($uploaded['value']) && $uploaded['error'] === null)
+				$value[] = ['image' => $uploaded['value'], 'comment' => ''];
+			else if($uploaded['error'] !== null)
 			{
-				$error = [$this -> caption, '{'.$this -> error.'}', $this -> name];
+				$error = [$this -> caption, $uploaded['error'], $this -> name];
 				$error = Model::processErrorText($error, $this);
 				
 				$errors[] = $image['name'].' '.$error;
 			}
 		}
 
-		$this -> value = count($value) ? json_encode($value) : '';
-		$this ->  error = implode('<br>', $errors);
+		$this -> value = count($value) ? json_encode($value) : null;
+		$this -> error = count($errors) ? implode('<br>', $errors) : null;
 	}
 }

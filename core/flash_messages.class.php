@@ -69,7 +69,7 @@ class FlashMessages
     static public function hasAny(): bool
     {
         self::loadFromSession();
-        return (bool) count(self::$messages);
+        return !empty(self::$messages);
     }
 
     /**

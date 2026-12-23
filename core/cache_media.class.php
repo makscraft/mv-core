@@ -218,7 +218,7 @@ class CacheMedia
      * Generates final combined cache file, according to type (css or js).
      * @return string path to file
      */
-    static public function getCachedFile(string $type)
+    static public function getCachedFile(string $type): string
     {
         $files = self::combineFiles($type);
         $file_path = '';
@@ -229,10 +229,10 @@ class CacheMedia
         if(self::$flags['check_filetimes'])
         {
             $files_ = Service::addFilesWithModificationTimes($files);
-            $hash = md5(json_encode($files_).strval(self::$route));
+            $hash = Service::fastHash(json_encode($files_).strval(self::$route), true);
         }
         else
-            $hash = md5(json_encode($files).strval(self::$route));
+            $hash = Service::fastHash(json_encode($files).strval(self::$route), true);
 
         $file_path = self::$folder.$type.'-'.self::$build.'-'.$hash.'.'.$type;
 
@@ -290,7 +290,7 @@ class CacheMedia
     static public function getInitialFiles(string $type = '')
     {
         $html = '';
-        $hash = substr(md5(self::$build), 5, 7);
+        $hash = Service::fastHash(self::$build, true);
 
         if($type === 'css' || $type === '')
         {

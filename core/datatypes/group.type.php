@@ -47,8 +47,11 @@ class GroupModelElement extends ModelElement
 		return $value ? Database::instance() -> getCount($this -> table, "`id` IN(".$value.")") : 0;
 	}
 	
-	public function checkGroupRecords(mixed $value)
+	public function checkGroupRecords(?string $value)
 	{
+		if(is_null($value) || $value === '')
+			return '';
+
 		$ids = [];
 
 		foreach(explode(',', $value) as $id)

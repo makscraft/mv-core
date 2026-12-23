@@ -10,7 +10,7 @@ class Http
      */
     static public function isGetRequest(): bool
     {
-        return strtolower($_SERVER['REQUEST_METHOD']) === 'get';
+        return strtolower($_SERVER['REQUEST_METHOD'] ?? '') === 'get';
     }
 
     /**
@@ -19,7 +19,7 @@ class Http
      */
     static public function isPostRequest(): bool
     {
-        return strtolower($_SERVER['REQUEST_METHOD']) === 'post';
+        return strtolower($_SERVER['REQUEST_METHOD'] ?? '') === 'post';
     }
     
     /**
@@ -158,7 +158,7 @@ class Http
      */
     static public function getCookie(string $key, mixed $default = null): mixed
     {
-        return isset($_COOKIE, $_COOKIE[$key]) ? trim($_COOKIE[$key]) : $default;
+        return isset($_COOKIE, $_COOKIE[$key]) && is_scalar($_COOKIE[$key]) ? trim($_COOKIE[$key]) : $default;
     }
 	
 	/**
@@ -168,7 +168,7 @@ class Http
      */
     static public function fromGet(string $key, mixed $default = null): mixed
     {
-        return isset($_GET, $_GET[$key]) ? trim($_GET[$key]) : $default;
+        return isset($_GET, $_GET[$key]) && is_scalar($_GET[$key]) ? trim($_GET[$key]) : $default;
     }
 
     /**
@@ -178,7 +178,10 @@ class Http
      */
     static public function fromPost(string $key, mixed $default = null): mixed
     {
-        return isset($_POST, $_POST[$key]) ? trim($_POST[$key]) : $default;
+        if(!self::isPostRequest())
+            return $default;
+
+        return isset($_POST, $_POST[$key]) && is_scalar($_POST[$key]) ? trim($_POST[$key]) : $default;
     }
 
     /**
@@ -188,7 +191,7 @@ class Http
      */
     static public function fromRequest(string $key, mixed $default = null): mixed
     {
-        return isset($_REQUEST, $_REQUEST[$key]) ? trim($_REQUEST[$key]) : $default;
+        return isset($_REQUEST, $_REQUEST[$key]) && is_scalar($_REQUEST[$key]) ? trim($_REQUEST[$key]) : $default;
     }
 
     /**
@@ -197,10 +200,20 @@ class Http
     static public function requestHas(string ...$keys): bool
     {
         foreach($keys as $key)
-            if(!array_key_exists($key, $_REQUEST))
+            if(!array_key_exists($key, $_REQUEST) || !is_scalar($_REQUEST[$key]))
                 return false;
 
         return true;
+    }
+
+    /**
+     * Gets one value by key from SERVER global array.
+     * @param string $key name of parameter
+     * @param string $default value of parameter if key not existed
+     */
+    static public function fromServer(string $key, mixed $default = null)
+    {
+        return isset($_SERVER, $_SERVER[$key]) ? trim($_SERVER[$key]) : $default;
     }
 
     /**
@@ -209,7 +222,7 @@ class Http
      */
     static public function reload(string $get_params = '')
     {
-        $url = str_replace('?'.$_SERVER['QUERY_STRING'], '', $_SERVER['REQUEST_URI']);
+        $url = str_replace('?'.Http::fromServer('QUERY_STRING', ''), '', Http::fromServer('REQUEST_URI', ''));
         $url = preg_replace('/\/$/', '', $url);
 
         if($get_params !== '')
@@ -319,5 +332,88 @@ class Http
             return $_SERVER['HTTP_X_FORWARDED_FOR'];
 
         return $_SERVER['REMOTE_ADDR'];
+    }
+
+    /**
+     * Returns client user agent (browser).
+     */
+    static public function getUserAgent(): string
+    {
+        return $_SERVER['HTTP_USER_AGENT'] ?? '';
+    }
+
+    /**
+     * Takes data of single uploaded file from $_FILES array.
+     */
+    static public function getSingleUploadedFile(string $field): ?array
+    {
+        if(isset($_FILES[$field]))
+        {
+            $uploaded = $_FILES[$field];
+
+            if(isset($uploaded['name'], $uploaded['tmp_name'], $uploaded['type'], $uploaded['size']) && $uploaded['type'])
+                if($uploaded['size'] > 0 && !in_array(Service::getExtension($uploaded['name']), Security::DENY_FILE_EXTENSIONS))
+                    if(is_uploaded_file($uploaded['tmp_name']) && !str_starts_with($uploaded['name'], '.'))
+                    {
+                        $finfo = finfo_open(FILEINFO_MIME_TYPE);
+                        $mime = finfo_file($finfo, $uploaded['tmp_name']);
+
+                        $uploaded['mime_type'] = str_replace('\\', '/', $mime);
+                        $uploaded['type'] = str_replace('\\', '/', $uploaded['type']);
+                        $uploaded['extension'] = Service::getExtension($uploaded['name']);
+                        $uploaded['hash'] = Security::generateUploadedFileHash($uploaded);
+
+                        if($uploaded['mime_type'] === $uploaded['type'])
+                            return $uploaded;
+                        else
+                            return [
+                                'name' => $uploaded['name'],
+                                'error' => 'bad-file'
+                            ];
+                    }
+
+            if(isset($uploaded['name'], $uploaded['error']) && $uploaded['name'] && $uploaded['error'] > 0)
+                return [
+                    'name' => $uploaded['name'],
+                    'error' => $uploaded['error']
+                ];
+        }
+
+        return null;
+    }
+
+    /**
+     * Checks if any file was uploaded on the server.
+     */
+    static public function hasUploadedFiles(string $field = ''): bool
+    {
+        return $field === '' ? !empty($_FILES) : isset($_FILES[$field]);
+    }
+
+    /**
+     * Takes and arranges data of multiply uploaded files.
+     */
+    static public function collectMultipleUploadedFiles(string $field, bool $security_check = true): array
+    {
+        $files = [];
+        $hash = Service::fastHash($field);
+
+        if(isset($_FILES[$field]))
+			foreach($_FILES[$field] as $section => $data)
+				foreach($data as $key => $value)
+					$files[$key][$section] = $value;
+
+        if($security_check)
+            foreach($files as $index => $file)
+            {
+                $_FILES[$hash] = $file;
+
+                if(null !== $processed = self::getSingleUploadedFile($hash))
+                    $files[$index] = $processed;
+                else
+                    unset($files[$index]);
+            }
+
+        return $files;
     }
 }

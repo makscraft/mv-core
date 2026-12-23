@@ -235,8 +235,8 @@ class Versions
 		foreach($rows as $row)
 		{
 			/*
-			Clean files after version reduce may delete files of very previous version.
-			$this -> cleanFiles(Service::unserializeArray($row['content']), $files_fields);
+				Clean files after version reduce may delete files of very previous version.
+				$this -> cleanFiles(Service::unserializeArray($row['content']), $files_fields);
 			*/
 			$this -> db -> query("DELETE FROM `".$this -> table."` WHERE `id`='".$row['id']."'");
 		}

@@ -17,11 +17,12 @@ if($limit = Http::fromGet('pager-limit'))
         $action_complete = true;
 
 $allowed_actions = ['createFolder', 'uploadFile', 'deleteAction'];
+$action = Http::fromGet('action');
+$csrf_token = Http::fromPost('csrf_token');
 
-if(isset($_GET['action'], $_POST['csrf_token']) && in_array($_GET['action'], $allowed_actions))
-	if(Http::fromPost('csrf_token') === $admin_panel -> createCSRFToken())
+if(Http::isPostRequest() && in_array($action, $allowed_actions))
+	if($csrf_token === $admin_panel -> createCSRFToken())
 	{
-		$action = Http::fromGet('action');
 		$parameter = Http::fromPost('target', 'target');
 		$permission = ($action == 'createFolder' || $action == 'uploadFile') ? 'create' : 'delete';
 
@@ -40,7 +41,6 @@ if($action_complete)
 CacheMedia::addJavaScriptFile(Registry::get('AdminFolder').'/interface/js/file-manager.js');
 CacheMedia::addCssFile(Registry::get('AdminFolder').'/interface/css/style-filemanager.css');
 $to_display = $filemanager -> prepareFilesForDisplay();
-
 
 include Registry::get('IncludeAdminPath').'includes/header.php';
 ?>

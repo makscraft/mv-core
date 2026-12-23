@@ -16,14 +16,14 @@ if($object -> getType() == "parent")
 {			
     $object -> setSelfModel(get_class($model));
     
-    if(isset($_GET['id']))
+    if($id = Http::fromGet('id'))
     {				
-        $object -> setSelfId(intval($_GET['id'])) -> getAvailbleParents($model -> getTable());				
+        $object -> setSelfId(intval($id)) -> getAvailbleParents($model -> getTable());				
         $result = $object -> getDataForAutocomplete($request, Database::instance());
     }
-    else if(isset($_GET['ids']) && $_GET['ids'])
+    else if($ids = Http::fromGet('ids'))
     {
-        $ids = explode(",", $_GET['ids']);
+        $ids = explode(',', $ids);
         $object -> getAvailbleParents($model -> getTable());
         $result = $model -> getParentsForMultiAutocomplete($request, $ids);
     }

@@ -72,8 +72,8 @@ class EnumModelElement extends ModelElement
 		if($this -> unique && $this -> value && !$this -> error)
 		{
 			$arguments = func_get_args();
-			$class_name = (isset($arguments[0]) && $arguments[0]) ? $arguments[0] : '';
-			$id = (isset($arguments[1]) && $arguments[1]) ? intval($arguments[1]) : false;
+			$class_name = isset($arguments[0]) && $arguments[0] ? $arguments[0] : '';
+			$id = isset($arguments[1]) && $arguments[1] ? intval($arguments[1]) : null;
 			
 			if(!$class_name)
 				return $this;
@@ -189,7 +189,7 @@ class EnumModelElement extends ModelElement
 		$this -> value = [];
 		
 		foreach($this -> values_list as $key => $value)
-			if(isset($_POST[$this -> name.'-'.$key]) && $_POST[$this -> name.'-'.$key] == $key)
+			if(Http::fromPost($this -> name.'-'.$key) === $key)
 				$this -> value[] = $key;
 		
 		$this -> value = count($this -> value) ?  implode(',', $this -> value) : '';

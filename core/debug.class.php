@@ -149,10 +149,10 @@ class Debug
 	 */
 	static public function browser()
 	{
-		if(!isset($_SERVER['HTTP_USER_AGENT']))
+		if(!Http::getUserAgent())
 			return '';		
 		
-		$agent = strtolower($_SERVER['HTTP_USER_AGENT']);
+		$agent = strtolower(Http::getUserAgent());
 		
 		if(self::isMobile())
 		{
@@ -168,15 +168,15 @@ class Debug
 				return 'safari';
 		}
 
-		if(isset($_SERVER['HTTP_SEC_CH_UA']) && strpos($_SERVER['HTTP_SEC_CH_UA'], 'Brave') !== false)
+		if(strpos(Http::fromServer('HTTP_SEC_CH_UA', ''), 'Brave') !== false)
 			return 'brave';
 		if(preg_match('/opr\/\d+/', $agent) || preg_match('/opera/', $agent))
 			return 'opera';			
 		if(strpos($agent, 'yabrowser') !== false)
 			return 'yandex';
-		if(strpos($_SERVER['HTTP_USER_AGENT'], 'Edg') !== false)
+		if(strpos(Http::getUserAgent(), 'Edg') !== false)
 			return 'edge';
-		if(strpos($_SERVER['HTTP_USER_AGENT'], 'SamsungBrowser') !== false)
+		if(strpos(Http::getUserAgent(), 'SamsungBrowser') !== false)
 			return 'samsung';		
 		if(strpos($agent, 'chrome') !== false)
 			return 'chrome';
@@ -196,10 +196,10 @@ class Debug
 	 */
 	static public function isMobile()
 	{
-		if(!isset($_SERVER['HTTP_USER_AGENT']))
+		if(!Http::getUserAgent())
 			return '';
 
-		$agent = strtolower($_SERVER['HTTP_USER_AGENT']);
+		$agent = strtolower(Http::getUserAgent());
 	
 		if(strpos($agent, 'windows phone') !== false)
 			return 'windows';
@@ -223,10 +223,10 @@ class Debug
 	 */
 	static public function isTablet()
 	{
-		if(!isset($_SERVER['HTTP_USER_AGENT']))
+		if(!Http::getUserAgent())
 			return '';
 	
-		$agent = strtolower($_SERVER['HTTP_USER_AGENT']);
+		$agent = strtolower(Http::getUserAgent());
 	
 		if(strpos($agent, 'windows') !== false && strpos($agent, 'touch') !== false)
 			return 'windows';

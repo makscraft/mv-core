@@ -14,7 +14,7 @@ $versions_limit = $admin_panel -> versions -> getLimit();
 	?>
 </table>
 
-<div id="versions-limit"<?php echo $versions_limit ? "" : ' class="versions-disabled"'; ?>>
+<div id="versions-limit"<?php echo $versions_limit ? '' : ' class="versions-disabled"'; ?>>
 	<?php echo $versions_limit ? I18n::locale("versions-limit").": ".$versions_limit : I18n::locale("versions-disabled"); ?>
 </div>
 

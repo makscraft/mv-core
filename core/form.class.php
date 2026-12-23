@@ -193,11 +193,9 @@ class Form
 	 */
 	public function dropValues()
 	{
+		//Drops values and errors of all fields
 		foreach($this -> fields as $object)
-		{
-			$object -> setValue(''); //Drops values and errors of all fields
-			$object -> setError('');
-		}
+			$object -> setValue(null) -> setError(null);
 		
 		$this -> errors = [];
 
@@ -223,13 +221,8 @@ class Form
 		
 		foreach($this -> fields as $name => $object)
 			if($fields === null || in_array($name, $fields))
-			{
-				if($object -> getType() == "file" && $object -> getProperty("multiple"))
-					$values[$name] = $object -> getMultipleFilesPaths(); //Multiple files data
-				else
-					$values[$name] = $object -> getValue(); //Collects all form values	
-			}
-			
+				$values[$name] = $object -> getValue() ?? '';
+					
 		return $values;
 	}
 
@@ -272,20 +265,8 @@ class Form
 
 		foreach($source as $name => $value)
 			if(isset($this -> fields[$name]))
-			{				
-				$type = $this -> fields[$name] -> getType(); //Type of current field
-
-				if($type == "file" || $type == "image")
-				{
-					if($this -> record_id)
-						$value = Service::addFileRoot($value);
+				$this -> fields[$name] -> setValue($value);
 						
-					$this -> fields[$name] -> setRealValue($value, basename($value));
-				}	
-				else
-					$this -> fields[$name] -> setValue($value);
-			}
-				
 		return $this;
 	}
 	
@@ -295,56 +276,60 @@ class Form
 	 */
 	public function getDataFromPost()
 	{
-		$this -> getDataFromArray($_POST); //Simple field data collection
+		//Simple fields data collection
+		$this -> getDataFromArray($_POST);
 		
-		foreach($this -> fields as $name => $object) //Complex fields data processing
+		//Tmp files cleanup
+		foreach($this -> fields as $name => $object)
+			if($object -> isFileContainingField())
+			{
+				Filemanager::cleanTemporaryFiles(['uploads', 'uploads/front'], 1800);
+				break;
+			}
+
+		//Complex fields data processing
+		foreach($this -> fields as $name => $object)
 		{
 			$type = $object -> getType();
 			
 			if($type === 'image' || $type === 'file')
 			{
-				//Tmp files cleanup
-				Filemanager::deleteOldFiles($this -> registry -> getSetting('FilesPath').'tmp/');
-				Filemanager::deleteOldFiles($this -> registry -> getSetting('FilesPath').'tmp/filemanager/');
-
-				if($type === 'file' && $object -> getProperty('multiple')) //Multiple files processing
+				//Multiple files processing
+				if($type === 'file' && $object -> getProperty('multiple'))
 				{
 					$this -> processMultipleFilesData($object);
 					continue;
 				}
 
-				if(isset($_FILES[$name]) && !isset($_POST['value-'.$name]))
-					$object -> setValue($_FILES[$name]);
-				else if(isset($_POST['value-'.$name]) && $_POST['value-'.$name])
-				{
-					$data = $object -> unpackUploadedFileData($_POST['value-'.$name]);
-					
-					if(is_array($data))
-						$object -> setRealValue($data['path'], $data['name']);
-				}
+				if(null !== $file = Http::getSingleUploadedFile($name))
+					$object -> setUploadedFileData($file);
+				else if($file = Http::fromPost('value-'.$name))
+					if($path = $object -> unpackUploadedFileData($file))
+						$object -> setValue($path);
 			}
-			else if($type == 'multi_images')
+			else if($type === 'multi_images')
 			{
 				$old_value = '';
 
-				if(isset($_POST['value-'.$name]) && $_POST['value-'.$name])
-					$old_value = Service::decodeBase64($_POST['value-'.$name]);
+				if($value = Http::fromPost('value-'.$name))
+					$old_value = Service::decodeBase64($value);
 
-				$images = $this -> getMultipleFilesData($name);
+				$images = Http::collectMultipleUploadedFiles($name);
 				$object -> processMultipleImagesInForm($images, $old_value);
 			}
-			else if(($type == 'date' || $type == 'date_time') && $object -> getDisplaySelects())
+			else if(($type === 'date' || $type === 'date_time') && $object -> getDisplaySelects())
 			{
-				foreach(array('dd', 'mm', 'yyyy', 'hh', 'mi') as $period)
-					if(isset($_POST['select-'.$period.'-'.$name]) && is_numeric($_POST['select-'.$period.'-'.$name]))
-						$object -> setSelectValue($period, $_POST['select-'.$period.'-'.$name]);
+				foreach(['dd', 'mm', 'yyyy', 'hh', 'mi'] as $period)
+					if($value = Http::fromPost('select-'.$period.'-'.$name))
+						if(is_numeric($value))
+							$object -> setSelectValue($period, $value);
 			}
-			else if($type == 'many_to_many' && $object -> getProperty('display_table'))
+			else if($type === 'many_to_many' && $object -> getProperty('display_table'))
 				$object -> setValuesFromCheckboxes();
-			else if($type == 'enum' && $object -> getProperty('multiple_choice'))
+			else if($type === 'enum' && $object -> getProperty('multiple_choice'))
 				$object -> setValuesFromCheckboxes();
 		}
-		
+
 		return $this;
 	}
 	
@@ -355,7 +340,7 @@ class Form
 	public function getValue(string $field)
 	{
 		if(isset($this -> fields[$field]))
-			return $this -> fields[$field] -> getValue();
+			return $this -> fields[$field] -> getValue() ?? '';
 	}
 
 	/**
@@ -365,13 +350,8 @@ class Form
 	public function setValue(string $field, mixed $value)
 	{
 		if(isset($this -> fields[$field]))
-		{
-			if($this -> fields[$field] -> getType() == "file" || $this -> fields[$field] -> getType() == "image")
-				$this -> fields[$field] -> setRealValue($value, basename($value));
-			else
-				$this -> fields[$field] -> setValue($value);
-		}
-		
+			$this -> fields[$field] -> setValue($value);
+
 		return $this;
 	}
 	
@@ -419,11 +399,22 @@ class Form
 	{
 		Model::checkElement($field_data);
 
-		if(isset($field_data[3]['captcha'], $field_data[3]['session_key']))
+		if(isset($field_data[3]['captcha']))
 		{
+			if(!isset($field_data[3]['session_key']) || !$field_data[3]['session_key'])
+			{
+				$message = "You must specify the 'session_key' property for field '".$field_data[0]."' for the current form.<br>";
+				$message .= "This key needs to match the captcha value with session placed text.<br>";
+				$message .= "Example: ['captcha' => '...', 'session_key' => 'form_captcha']";
+				Debug::displayError($message);
+			}
+
+			$path = Registry::get('MainPath').preg_replace('/^\/?(.*)\/?$/', '$1', $field_data[3]['captcha']).'?h=';
+
 			$this -> captcha = [
 				'field' => $field_data[2],
-				'session_key' => $field_data[3]['session_key']
+				'session_key' => $field_data[3]['session_key'],
+				'path' => $path.self::generateCaptchaToken()
 			];
 
 			unset($field_data[3]['session_key']);
@@ -431,9 +422,9 @@ class Form
 
 		$element = Model::elementsFactory($field_data, 'Form');
 		$type = $element -> getType();
-		$forbidden_types = ["parent", "many_to_one", "group", "many_to_many"];		
+		$forbidden_types = ['parent', 'many_to_one', 'group', 'many_to_many'];		
 
-		if(($type == "file" || $type == "image" || $type == "multi_images") && !$this -> model_class)
+		if($element -> isFileContainingField() && !$this -> model_class)
 		{
 			if(!$element -> getProperty('files_folder'))
 			{
@@ -450,7 +441,7 @@ class Form
 			Debug::displayError($message);
 		}
 
-		if($type == "enum")
+		if($type == 'enum')
 			$element -> defineValuesList();
 
 		$this -> fields[$element -> getName()] = $element;
@@ -478,17 +469,17 @@ class Form
 	 */
 	public function addRule(mixed $field, string $rule, mixed $value, string $error = '')
 	{
-		$fields = is_array($field) ? $field : ($field == "*" ? array_keys($this -> fields) : array($field));
+		$fields = is_array($field) ? $field : ($field == '*' ? array_keys($this -> fields) : array($field));
 		$set_new_rule_value = true;
 		
-		if(!is_array($value) && strval($value) == "->")
+		if(!is_array($value) && strval($value) == '->')
 			$set_new_rule_value = false;
 			
 		foreach($fields as $field_)
 			if(isset($this -> fields[$field_]) && $this -> fields[$field_] -> hasProperty($rule))
 			{
-				if($rule == "format" && ($this -> fields[$field_] -> getType() == "date" || 
-					$this -> fields[$field_] -> getType() == "date_time"))
+				if($rule == 'format' && ($this -> fields[$field_] -> getType() == 'date' || 
+					$this -> fields[$field_] -> getType() == 'date_time'))
 					$value = true; //We can not change date format from here
 					
 				if($set_new_rule_value)
@@ -496,9 +487,9 @@ class Form
 				
 				if($error !== '')
 				{
-					$custom_errors = $this -> fields[$field_] -> getProperty("custom_errors");
+					$custom_errors = $this -> fields[$field_] -> getProperty('custom_errors');
 					$custom_errors[$rule] = $error;
-					$this -> fields[$field_] -> setProperty("custom_errors", $custom_errors);
+					$this -> fields[$field_] -> setProperty('custom_errors', $custom_errors);
 				}			
 			}
 		
@@ -511,16 +502,16 @@ class Form
 	 */
 	public function removeRule(mixed $field, mixed $rule)
 	{
-		$fields = is_array($field) ? $field : ($field == "*" ? array_keys($this -> fields) : [$field]);
+		$fields = is_array($field) ? $field : ($field == '*' ? array_keys($this -> fields) : [$field]);
 		
 		foreach($fields as $field_)
 			if(isset($this -> fields[$field_]) && $this -> fields[$field_] -> hasProperty($rule))
 			{
 				$this -> fields[$field_] -> setProperty($rule, false);
 				
-				$custom_errors = $this -> fields[$field_] -> getProperty("custom_errors");
+				$custom_errors = $this -> fields[$field_] -> getProperty('custom_errors');
 				unset($custom_errors[$rule]);
-				$this -> fields[$field_] -> setProperty("custom_errors", $custom_errors);
+				$this -> fields[$field_] -> setProperty('custom_errors', $custom_errors);
 			}
 		
 		return $this;
@@ -539,42 +530,59 @@ class Form
 		foreach($this -> fields as $name => $object)
 			if($fields === null || in_array($name, $fields)) //If we should validate this field
 			{
-				if($object -> validate($this -> model_class, $this -> record_id) -> getError())
-					$this -> errors[] = array($object -> getCaption(), $object -> getError(), $name);
-				
-				if($object -> getProperty("must_match") && !$object -> getError())
+				if($object -> getType() === 'file' && $object -> getProperty('multiple'))
 				{
-					$match_field = $this -> fields[$object -> getProperty("must_match")];
+					$this -> validateMultipleFilesValue($object);
+
+					if($error = $object -> getError())
+						$this -> errors[] = [$object -> getCaption(), $error, $name];
+
+					continue;
+				}
+
+				if($error = $object -> validate($this -> model_class, $this -> record_id) -> getError())
+					$this -> errors[] = [$object -> getCaption(), $error, $name];
+				
+				if($object -> getProperty('must_match') && !$object -> getError())
+				{
+					$match_field = $this -> fields[$object -> getProperty('must_match')];
 					
 					if($object -> getValue() != $match_field -> getValue())
 					{
-						$error = $object -> chooseError("must_match", "{error-must-match}");
-						$this -> errors[] = array($object -> getCaption(), $error, $name, $match_field -> getCaption());		            		
+						$error = $object -> chooseError('must_match', '{error-must-match}');
+						$this -> errors[] = [$object -> getCaption(), $error, $name, $match_field -> getCaption()];
 						
 						if(!$object -> getError() && !$match_field -> getError())
 							$object -> setError($error);
 					}
 				}
+				else if(($object -> getType() === 'file' || $object -> getType() === 'image') && !$object -> getError())
+					$object -> moveUploadedFileIntoTmpDirectory();
 			}
 
 		if(is_array($this -> captcha))
-		{
-			$value = $this -> getValue($this -> captcha['field']);
-			
-			if($value != '')
-				if(!isset($_SESSION[$this -> captcha['session_key']]) || 
-					$_SESSION[$this -> captcha['session_key']] != $value)
-						$this -> addError(I18n::locale('wrong-captcha').'.', $this -> captcha['field']);
-		}
+			if('' !== $value = (string) $this -> getValue($this -> captcha['field']))
+			{
+				Session::start();
+				$captcha_key = $this -> captcha['session_key'];
 
-		if($this -> used_tokens["regular"] && !$this -> checkTokenCSRF())
-			$this -> errors[] = ["", "{error-wrong-token}", "csrf_individual_token"];
-    	else if($this -> used_tokens["ajax"] && !$this -> checkAjaxTokenCSRF())
-		  	$this -> errors[] = ["", "{error-wrong-ajax-token}", "csrf_individual_token"];
-    	else if($this -> used_tokens["jquery"] && !$this -> checkJqueryToken())
-			$this -> errors[] = ["", "{error-wrong-ajax-token}", "csrf_individual_token"];
+				if(Registry::getInitialVersion() >= 4.0)
+					$compare = Session::get($captcha_key);
+				else
+					$compare = Session::has($captcha_key) ? Session::get($captcha_key) : Session::getValueDirectly($captcha_key);
 
-		if(!count($this -> errors))
+				if($compare !== $value)
+					$this -> addError(I18n::locale('wrong-captcha').'.', $this -> captcha['field']);				
+			}
+
+		if($this -> used_tokens['regular'] && !$this -> checkTokenCSRF())
+			$this -> errors[] = ['', '{error-wrong-token}', 'csrf_individual_token'];
+    	else if($this -> used_tokens['ajax'] && !$this -> checkAjaxTokenCSRF())
+		  	$this -> errors[] = ['', '{error-wrong-ajax-token}', 'csrf_individual_token'];
+    	else if($this -> used_tokens['jquery'] && !$this -> checkJqueryToken())
+			$this -> errors[] = ['', '{error-wrong-ajax-token}', 'csrf_individual_token'];
+
+		if(empty($this -> errors))
 			$this -> state['valid'] = true;
 		else
 		{
@@ -711,7 +719,7 @@ class Form
 	 * @param string $format optional, output format, options: 'table', 'divs', 'inputs'
 	 * @return string html, containing form titles and inputs (or inputs only)
 	 */
-	public function display(mixed $fields = [], string $format = '')
+	public function display(mixed $fields = [], string $format = ''): string
 	{
 		if(is_string($fields))
 			$fields = $fields === '*' ? [] : [$fields];
@@ -733,7 +741,7 @@ class Form
 	 * Generates form fields html.
 	 * @return string html with form titles and inputs
 	 */
-	public function composeHtml(array $fields = [], string $format = '')
+	public function composeHtml(array $fields = [], string $format = ''): string
 	{
 		$as_divs = in_array($format, ['', 'old', 'divs']);
 		$allowed_fields = count($fields) ? $fields : array_keys($this -> fields);
@@ -807,17 +815,13 @@ class Form
 				}
 			}
 			
-			if($type === "char" && $object -> getProperty('captcha'))
-			{
-				$src = $this -> registry -> getSetting("MainPath").$object -> getProperty('captcha');
-				$html .= "<img src=\"".$src."\" />\n";
-				
-			}
+			if($type === 'char' && is_array($this -> captcha) && $this -> captcha['field'] === $key)
+				$html .= "<img src=\"".$this -> captcha['path']."\" />\n";
 
 			if($type === "enum" && $object -> getProperty('multiple_choice'))
 				$html .= $object -> displayAsCheckboxes();
 			else if($type === "file" && $object -> getProperty('multiple'))
-				$html .= $object -> displayMultipleHtml();
+				$html .= $object -> displayMultipleFilesHtml();
 			else if($type === "many_to_many" && !$object -> getProperty('display_table'))
 				$html .= $object -> displayAsSelect();
 			else
@@ -851,20 +855,17 @@ class Form
 	 * Generates html data for one form field.
 	 * @return string html
 	 */
-	public function displayFieldHtml(string $name)
+	public function displayFieldHtml(string $name): string
 	{				
 		if(isset($this -> fields[$name]))
 		{
-			$html = $this -> fields[$name] -> displayHtml("frontend");
+			$html = $this -> fields[$name] -> displayHtml('frontend');
 			$type = $this -> fields[$name] -> getType();
 			
-			if($type == "char" && $this -> fields[$name] -> getProperty('captcha'))
-			{
-				$src = $this -> registry -> getSetting("MainPath").$this -> fields[$name] -> getProperty('captcha');
-				$html = "<img src=\"".$src."\" alt=\"\" />\n".$html;
-			}
-			else if($type == "file" && $this -> fields[$name] -> getProperty('multiple'))
-				$html = $this -> fields[$name] -> displayMultipleHtml();
+			if($type === 'char' && is_array($this -> captcha) && $this -> captcha['field'] === $name)
+				$html = "<img src=\"".$this -> captcha['path']."\" />\n".$html;
+			else if($type === 'file' && $this -> fields[$name] -> getProperty('multiple'))
+				$html = $this -> fields[$name] -> displayMultipleFilesHtml();
 			
 			return $html;
 		}
@@ -991,16 +992,18 @@ class Form
 
 		foreach($this -> fields as $name => $object)
 		{
-			$type = $object -> getType();
-			$value = $this -> fields[$name] -> getValue();
-			$multiple_file = $type === 'file' && $object -> getProperty('multiple');
+			if(!$object -> isFileContainingField())
+				continue;
+
+			$type = $object -> getType();			
+			$multiple_files = $type === 'file' && $object -> getProperty('multiple');
 			
-			if($type === 'image' || ($type === 'file' && !$multiple_file))
+			if($type === 'image' || ($type === 'file' && !$multiple_files))
 			{
-				$object -> copyFile($this -> model_class ?? '');
-				$object -> removeFileRoot();
+				$object -> saveUploadedFile($this -> model_class ?? '');
+				$object -> removeFileRoot() -> setProperty('uploaded_file_data', null);
 			}
-			else if($type === 'file' && $multiple_file && is_numeric($value))
+			else if($type === 'file' && $multiple_files)
 				$this -> copyMultipleFilesToTargetFolder($name);
 			else if($type === 'multi_images')
 				$object -> copyImages($this -> model_class ?? '');
@@ -1030,8 +1033,12 @@ class Form
 		foreach($allowed_fields as $name)
 			if(isset($this -> fields[$name]))
 			{
-				$type =  $this -> fields[$name] -> getType();
-				$caption = $this -> fields[$name] -> getCaption().": ";
+				$type = $this -> fields[$name] -> getType();
+				$caption = $this -> fields[$name] -> getCaption().': ';
+
+				if(is_array($this -> captcha))
+					if($type === 'char' && $name === $this -> captcha['field'])
+						continue;
 				
 				if($type == "bool")
 				{
@@ -1078,7 +1085,7 @@ class Form
 							$message .= "<li>".$caption."<a href=\"".$link."\" target=\"_blank\">".$link."</a></li>\n";
 						}
 					}
-					else if($type == 'file' && $this -> fields[$name] -> getProperty("multiple"))
+					else if($type == 'file' && $this -> fields[$name] -> getProperty('multiple'))
 					{
 						$files = $this -> fields[$name] -> getMultipleFilesPaths();
 
@@ -1172,6 +1179,17 @@ class Form
 		}			
 		
 		return $this;
+	}
+
+	/**
+	 * Creates token for catcha image to check in php file before image generation.
+	 */
+	static public function generateCaptchaToken()
+	{
+		$time = filemtime(__FILE__);
+		$code = substr(Registry::get('SecretCode'), $time % 10);
+		
+		return Service::createHash($time.Http::getUserAgent().$code.Http::getIpAddress(), 'sha224');
 	}
 	
 	
@@ -1295,7 +1313,7 @@ class Form
 		$code = Debug::browser().substr(Registry::get('SecretCode'), 10, 10);
 		$code .= Registry::get('DomainName');
 
-		return 'form_'.substr(md5($code), 0, 8);
+		return 'form_'.substr(Service::fastHash($code, true), 0, 8);
 	}
 
 	/**
@@ -1306,16 +1324,15 @@ class Form
 	{
 		$key = self::generateFormCookieKey();
 
-		if(isset($_COOKIE[$key]) && $_COOKIE[$key])
-			return trim($_COOKIE[$key]);
+		if($token = Http::getCookie($key))
+			return $token;
 		else
 		{
 			$token = Service::strongRandomString(50);
 			$time = time() + 3600 * 24 * 30;
 			
 			Http::setCookie($key, $token, ['expires' => $time]);
-			$_COOKIE[$key] = $token;
-
+			
 			return $token;
 		}
 	}
@@ -1342,10 +1359,10 @@ class Form
 	{
 		if(!self::$ajax_csrf_token)
 		{
-			$code = Registry::get("SecretCode");
+			$code = Registry::get('SecretCode');
 			$key = self::getCreateCookieKeyToken();
 
-			self::$ajax_csrf_token =  Service::createHash($code.Debug::browser().$key, "sha224");
+			self::$ajax_csrf_token =  Service::createHash($code.Debug::browser().$key, 'sha224');
 		}
 				
 		return self::$ajax_csrf_token;
@@ -1397,18 +1414,20 @@ class Form
 	 */
 	public function useTokenCSRF()
 	{
-		$token = isset($_SERVER['HTTP_USER_AGENT']) ? $_SERVER['HTTP_USER_AGENT'] : '';
-		$token .= $_SERVER['REMOTE_ADDR'].$this -> model_class;
+		$token = Http::getUserAgent().$this -> model_class.filemtime(__FILE__).Http::getIpAddress();
 		
 		if(Service::sessionIsStarted())
 		{
-			if(!isset($_SESSION['csrf-individual-token']))
-				$_SESSION['csrf-individual-token'] = Service::strongRandomString(50);
+			if('' === $extra = Session::getValueDirectly('csrf-token-salt', ''))
+			{
+				$extra = Service::strongRandomString(50);
+				Session::putValueDirectly('csrf-token-salt', $extra);
+			}
 			
-			$token .= $_SESSION['csrf-individual-token'];
+			$token .= $extra;
 		}
 
-		$this -> csrf_token = Service::createHash($token.$this -> registry -> getSetting('SecretCode'));
+		$this -> csrf_token = Service::createHash($token.Registry::get('SecretCode'));
 		$this -> used_tokens['regular'] = true;
 		
 		return $this;
@@ -1473,7 +1492,7 @@ class Form
 		if(!self::$jquery_token)
 		{
 			$key = self::getCreateCookieKeyToken();
-			$token = Service::createHash($key.Registry::get("SecretCode").Debug::browser(), "sha224");
+			$token = Service::createHash($key.Registry::get('SecretCode').Http::getUserAgent().filemtime(__FILE__), 'sha256');
 			
 			self::$jquery_token = preg_replace('/\D/', '', $token);
 		}
@@ -1548,27 +1567,10 @@ class Form
 		return $files;
 	}
 
-	static public function getMultipleFilesData(string $field)
-	{
-		$files = [];
-		
-		if(isset($_FILES[$field]))
-			foreach($_FILES[$field] as $section => $data)
-				foreach($data as $key => $value)
-					$files[$key][$section] = $value;
-
-		foreach($files as $key => $data)
-			if(!$data['name'] || !$data['type'] || !$data['size'])
-				unset($files[$key]);
-
-		return $files;
-	}
-
 	public function processMultipleFilesData(FileModelElement $object)
 	{
 		$field = $object -> getName();
 		$limit = (int) $object -> getProperty('multiple');
-		$new_files = self::getMultipleFilesData($field);
 		$old_files = [];
 		$salt = Registry::get('SecretCode');
 
@@ -1578,63 +1580,88 @@ class Form
 				$parts = explode('-', $key);
 				$data = Service::unserializeArray($value);
 
-				if(md5($data['file'].$salt) == $parts[2] && is_file($data['file']))
+				if(is_array($data) && Service::fastHash($data['file'].$salt) === $parts[2] && is_file($data['file']))
 					$old_files[] = $data;
 			}
 		
 		if(count($old_files) <= $limit)
 			$object -> setMultipleFiles($old_files);
 		
-		if(!count($new_files))
-			return;
+		$object -> setProperty('multiple_files_uploaded', Http::collectMultipleUploadedFiles($field));
 
-		$error = I18n::locale('maximum-files-one-time', ['number' => $object -> getProperty('multiple')]).'.';
-		$max = $limit - count($old_files);
+		return $this;
+	}
+
+	public function validateMultipleFilesValue(FileModelElement $object)
+	{
+		$uploaded = $object -> getProperty('multiple_files_uploaded');
+
+		if($object -> getValue() === null && empty($uploaded))
+			return $object -> setProperty('uploaded_file_data', null) -> validate();
+
+		if(empty($uploaded))
+			return $this;
+
+		$limit_error = I18n::locale('maximum-files-one-time', ['number' => $object -> getProperty('multiple')]).'.';
+		$limit = (int) $object -> getProperty('multiple');
+		$accepted = is_array($object -> getValue()) ? count($object -> getValue()) : 0;
+		$max = $limit - $accepted;
 
 		if($max <= 0)
 		{
-			$object -> setError($error);
-			return;
+			$object -> setError($limit_error);
+			return $this;
 		}
 
-		foreach($new_files as $file)
+		$data_type = clone $object;
+		$errors = [];
+
+		foreach($uploaded as $data)
 		{
-			if(!$object -> setValue($file) -> getError())
+			if(null !== $error = $data_type -> drop() -> setUploadedFileData($data) -> validate() -> getError())
+				$errors[] = $error;
+			else
 			{
-				$object -> addMultipleFile($object);
-				$max --;
+				$object -> addMultipleFile($data_type -> moveUploadedFileIntoTmpDirectory());
+				
+				if(-- $max <= 0)
+					break;
+			}			
+		}
+
+		if(count($uploaded) + $accepted > $limit)
+			$errors[] = $limit_error;
+
+		if(!empty($errors))
+		{
+			$errors = array_unique($errors);
+			
+			foreach($errors as $index => $error)
+			{
+				$error = [$object -> getCaption(), $error, $object -> getName()];
+				$errors[$index] = Model::processErrorText($error, $object);
 			}
 
-			$object -> setError(null);
-			
-			if($max <= 0)
-				break;
+			$object -> setError(implode(' ', $errors));
 		}
 
-		if(count($new_files) + count($old_files) > $limit)
-			$object -> setError($error);
+		return $this;
 	}
 
 	public function copyMultipleFilesToTargetFolder(string $field)
 	{
 		$type = $this -> fields[$field] -> getType();
-		$data = $this -> fields[$field] -> getValue();
+		$files = $this -> fields[$field] -> getValue();
 
-		if($type != 'file' || !$this -> fields[$field] -> getProperty('multiple') || !is_numeric($data))
+		if($type !== 'file' || !$this -> fields[$field] -> getProperty('multiple') || !is_array($files))
 			return $this;
 
-		$files = $this -> fields[$field] -> getMultipleFilesPaths();
-		$values = [];
+		$this -> fields[$field] -> drop();
+		$data_type = clone $this -> fields[$field];
 
 		foreach($files as $file)
-		{
-			$this -> fields[$field] -> setRealValue($file, basename($file));
-			
-			if($path = $this -> fields[$field] -> copyFile())
-				$values[] = ['name' => basename($path), 'file' => Service::removeFileRoot($path)];
-		}
-
-		$this -> fields[$field] -> setMultipleFiles($values);
+			if(null !== $data_type -> drop() -> setValue($file) -> saveUploadedFile($this -> model_class ?? ''))
+				$this -> fields[$field] -> addMultipleFile($data_type);
 
 		return $this;
 	}

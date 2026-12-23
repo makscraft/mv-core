@@ -9,7 +9,7 @@ $engine = Registry::get('DbEngine');
 $worktime = Debug::getWorkTime();
 $route = 'views/'.$GLOBALS['mv'] -> router -> getRoute();
 $cookie_path = Registry::get('MainPath');
-$wrapped = isset($_COOKIE['_mv_debug_panel']) && $_COOKIE['_mv_debug_panel'] == 'wrapped' ? ' wrapped' : '';
+$wrapped = Http::getCookie('_mv_debug_panel') === 'wrapped' ? ' wrapped' : '';
 ?>
 
 <?php if(!Registry::get('ErrorAlreadyLogged')): ?>

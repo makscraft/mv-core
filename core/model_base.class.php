@@ -156,6 +156,13 @@ abstract class ModelBase extends ModelInitial
 	{
 		$this -> parent_id = intval($parent_id);
 	}
+
+	public function setTable(string $table)
+	{
+		$this -> table = $table;
+		
+		return $this;
+	}
 	
 	public function setId(int $id)
 	{ 
@@ -164,7 +171,7 @@ abstract class ModelBase extends ModelInitial
 		if($this -> id)
 			$this -> url_params['id'] = 'id='.$this -> id;
 			
-		return $this; 
+		return $this;
 	}
 		
 	public function setUser(User $user)
@@ -224,7 +231,7 @@ abstract class ModelBase extends ModelInitial
 	
 	public function checkIfFieldVisible(string $name)
 	{
-		if($this -> display_params['visible_fields'] == "*")
+		if($this -> display_params['visible_fields'] === '*')
 			return !in_array($name, $this -> display_params['hidden_fields']);
 		else
 			return in_array($name, $this -> display_params['visible_fields']);
@@ -232,9 +239,9 @@ abstract class ModelBase extends ModelInitial
 	
 	public function checkIfFieldEditable(string $name)
 	{
-		if($this -> display_params['not_editable_fields'] == "*")
+		if($this -> display_params['not_editable_fields'] === '*')
 			return false;
-		else if($this -> display_params['editable_fields'] == "*")
+		else if($this -> display_params['editable_fields'] === '*')
 			return !in_array($name, $this -> display_params['not_editable_fields']);
 		else
 			return in_array($name, $this -> display_params['editable_fields']);
@@ -765,7 +772,7 @@ abstract class ModelBase extends ModelInitial
 
 		if(is_array($error) && isset($error[1], $error[2]) && $object = $this -> getElement($error[2]))
 			$object -> setError($error[1]);
-		
+
 		return $this;
 	}
 	
@@ -830,13 +837,6 @@ abstract class ModelBase extends ModelInitial
 					return $object -> getCaption();
 	}
 	
-	public function checkCurrentTab()
-	{
-		if(count($this -> display_params["fields_groups"]))
-			if(isset($_GET['current-tab']) && is_numeric($_GET['current-tab']))
-				return intval($_GET['current-tab']);
-	}
-	
 	public function defineFilesTypesFields()
 	{
 		$files_types = ['image','file','multi_images']; //Data type with files
@@ -893,32 +893,27 @@ abstract class ModelBase extends ModelInitial
 	
 	public function prepareFileForRecord(string $file, string $field)
 	{
-		$field = $this -> getElement($field);
-		$types = ["file", "image", "multi_images"];
-		$file_name = basename($file);
-		$file_name = Service::translateFileName($file_name).".".Service::getExtension($file_name);
-		
-		if(!is_file($file) || !Service::getExtension($file) || !is_object($field) || !in_array($field -> getType(), $types))
+		$object = $this -> getElement($field);
+		$is_image = $object -> getType() !== 'file';
+
+		if(!is_file($file) || !$object -> isFileContainingField())
 			return '';
-		
-		$folder = $this -> getModelClass()."-".($field -> getType() == "file" ? "files" : "images");
-		$folder = $this -> registry -> getSetting('FilesPath')."models/".$folder."/";
-		
-		if(!is_file($folder.$file_name))
-			$moved_file = $folder.$file_name;
+
+		if($object -> getType() === 'file')
+			$data_type = new FileModelElement('File', 'file', 'file');
 		else
-		{
-			$counter = intval($this -> registry -> getDatabaseSetting('files_counter')) + 1;
-			$moved_file = $folder.Service::removeExtension($file_name)."-f".$counter.".".Service::getExtension($file_name);
-			$this -> registry -> setDatabaseSetting('files_counter', $counter);				
-		}
-		
-		if(!is_dir(dirname($moved_file)))
-			Filemanager::createDirectory(dirname($moved_file));
-				
-		@copy($file, $moved_file);
-		
-		return is_file($moved_file) ? $moved_file : '';
+			$data_type = new ImageModelElement('Image', 'image', 'image');
+
+		if(false === $data_type -> checkTmpFileBeforeUpload($file, $is_image))
+			return '';
+
+		$target_path = $data_type -> defineTargetDirectory(static::class).basename($file);
+		$target_path = Service::prepareFilePath($target_path);
+
+		Filemanager::createDirectory(dirname($target_path));
+		Filemanager::copyFileOrDirectory($file, $target_path);
+
+		return is_file($target_path) ? $target_path : '';
 	}
 	
 	public function getMigrations()

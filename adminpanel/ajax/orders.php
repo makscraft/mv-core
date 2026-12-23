@@ -1,20 +1,22 @@
 <?php
 Http::isAjaxRequest('post', true);
+$model = Http::fromPost('model');
+$field = Http::fromPost('model_field');
 
-if(isset($_POST['orders_update_data'], $_POST['model'], $_POST['model_field'], $_POST['adminpanel_csrf_token']) && 
-   Registry::checkModel($_POST['model']) &&  $_POST['adminpanel_csrf_token'] == $admin_panel -> createCSRFToken())
+if(Http::requestHas('orders_update_data', 'model', 'model_field', 'adminpanel_csrf_token') &&
+   Registry::checkModel($model) &&  Http::fromPost('adminpanel_csrf_token') === $admin_panel -> createCSRFToken())
 {
-	$model = new $_POST['model']();
+	$model = new $model();
 	$orders = [];
 	
-	if($object = $model -> getElement($_POST['model_field']))
+	if($object = $model -> getElement($field))
 		if($object -> getType() === 'order')
-			foreach(explode('_', $_POST['orders_update_data']) as $value)
+			foreach(explode('_', Http::fromPost('orders_update_data')) as $value)
 			{
 				$data = explode('-', $value);
 				$orders[intval($data[0])] = intval($data[1]);
 			}
 	
 	if(count($orders) && $model -> checkDisplayParam('update_actions'))
-		$model -> updateOrderField($_POST['model_field'], $orders);
+		$model -> updateOrderField($field, $orders);
 }

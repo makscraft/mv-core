@@ -17,7 +17,6 @@ if($model -> getParentId())
 	$model -> setValue($model -> getParentField(), $model -> getParentId());
 
 $url_params = $back_url_params = $model -> getAllUrlParams(['parent','model','filter','pager']);
-$current_tab = $model -> checkCurrentTab();
 
 if(!$current_id)
     $admin_panel -> displayInternalError('error-params-needed');
@@ -30,9 +29,6 @@ else
 $url_params = $model -> getAllUrlParams(['parent','model','filter','pager','id']);
 $back_url_params = $model -> getAllUrlParams(['parent','model','filter','pager']);
 $back_url_params .= '&action=index';
-
-if($current_tab = $model -> checkCurrentTab())
-    $url_params .= '&current-tab='.$current_tab;
 
 $admin_panel -> runVersions($model);
 $admin_panel -> versions -> setUrlParams($url_params.'&action=update');
@@ -56,11 +52,8 @@ if(Http::isPostRequest() && 'update' === Http::fromGet('action'))
 		if(Http::fromGet('continue') !== null)
 			$url_params .= '&action=update';
         else
-		{
-            $url_params = str_replace('&current-tab='.$current_tab, '', $url_params);
 			$url_params = preg_replace('/.id=\d+/', '',$url_params).'&action=index';
-		}
-
+		
 		$redirect = Registry::get('AdminPanelPath').'?'.$url_params;
 
 		FlashMessages::add('success', I18n::locale('done-update'));
@@ -112,9 +105,9 @@ include $registry -> getSetting('IncludeAdminPath')."includes/header.php";
 		      	if($file_name = $model -> checkIncludeCode("action-top.php"))
 			        include $file_name;
 			 ?>
-		    <form method="post" id="<?php echo $model -> getModelClass(); ?>" enctype="multipart/form-data" action="?<?php echo $url_params; ?>&action=update" class="model-elements-form">
+		    <form method="post" data-model="<?php echo $model -> getModelClass(); ?>" id="<?php echo $model -> getModelClass(); ?>" enctype="multipart/form-data" action="?<?php echo $url_params; ?>&action=update" class="model-elements-form">
                 <?php
-              	    $form_html = $model -> displayModelFormInAdminPanel($current_tab);
+              	    $form_html = $model -> displayModelFormInAdminPanel();
 	              
 	                if(is_array($form_html))
 	                    echo $form_html[1];

@@ -1,8 +1,5 @@
 <?php
-if(isset($_POST['email']) && trim($_POST['email']))
-	$email = htmlspecialchars(trim($_POST['email']), ENT_QUOTES);
-else
-	$email = '';
+$email = htmlspecialchars(Http::fromPost('email', ''), ENT_QUOTES);
 ?>
 <form method="post" class="login-form remind-password">
    <?php echo $login -> displayLoginErrors($errors); ?>

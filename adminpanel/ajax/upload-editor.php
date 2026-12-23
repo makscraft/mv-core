@@ -1,7 +1,7 @@
 <?php
 $result = ['error' => ['message' => I18n::locale('error-data-transfer')]];
 
-if(Http::isPostRequest() && Http::requestHas('type') && Http::fromGet('token') === Editor::createSecurityToken() && isset($_FILES['upload']))
+if(Http::isPostRequest() && Http::requestHas('type') && Http::fromGet('token') === Editor::createSecurityToken())
 {
 	$object = null;
 
@@ -12,7 +12,10 @@ if(Http::isPostRequest() && Http::requestHas('type') && Http::fromGet('token') =
 	
 	if(is_object($object))
 	{
-		$object -> setValue($_FILES['upload']);
+		Filemanager::cleanTemporaryFiles(['uploads', 'uploads/admin']);
+
+		if(null !== $file = Http::getSingleUploadedFile('upload'))
+			$object -> setUploadedFileData($file) -> validate() -> moveUploadedFileIntoTmpDirectory();
 
 		if($object -> getError())
 		{
@@ -24,8 +27,8 @@ if(Http::isPostRequest() && Http::requestHas('type') && Http::fromGet('token') =
 		}
 		else
 			$result = [
-				'url' => Service::addRootPath($object -> copyFile()),
-				'name' => $object -> getProperty('file_name')
+				'url' => Service::addRootPath($object -> saveUploadedFile()),
+				'name' => basename($object -> getValue())
 			];
 	}
 }

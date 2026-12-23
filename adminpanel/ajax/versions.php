@@ -3,7 +3,7 @@ Http::isAjaxRequest('post', true);
 $model = Http::fromPost('model');
 $id = Http::fromPost('id');
 
-if($model && $id && Registry::checkModel($_POST['model']))
+if($model && $id && Registry::checkModel($model))
 {			
 	$model = new $model();
 	$model -> setId($id);
@@ -13,14 +13,11 @@ if($model && $id && Registry::checkModel($_POST['model']))
 		$url_params = 'model='.$model -> getModelClass().'&action=simple';
 	else
 		$url_params = $model -> getAllUrlParams(['parent','model','filter','pager','id']).'&action=update';
-	
-	if($current_tab = $model -> checkCurrentTab())
-		$url_params .= '&current-tab='.$current_tab;
-		
+			
 	$admin_panel -> runVersions($model);
 	$admin_panel -> versions -> setUrlParams($url_params);
 	
-	$id_check = ($_POST['id'] == -1) ? true : $model -> checkRecordById($model -> getId());
+	$id_check = $id == -1 ? true : $model -> checkRecordById($model -> getId());
 	
 	if($id_check && $version = Http::fromPost('version'))
 		if($admin_panel -> versions -> checkVersion($version))

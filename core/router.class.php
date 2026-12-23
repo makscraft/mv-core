@@ -39,8 +39,8 @@ class Router
    	public function __construct()
    	{ 	
 	 	//Cuts off the GET parameters and index.php from the url
-      	$url = trim($_SERVER['REQUEST_URI']);
-      	$url = str_replace(["'", 'index.php', '?'.$_SERVER['QUERY_STRING']], '', $url);
+      	$url = Http::fromServer('REQUEST_URI');
+      	$url = str_replace(["'", 'index.php', '?'.Http::fromServer('QUERY_STRING', '')], '', $url);
       	$parts = ($url != '/') ? explode('/', $url) : [];
       	
       	//Splits the url into single parts
@@ -405,7 +405,7 @@ class Router
 	 */
    	static public function isLocalHost()
    	{
-   	  	return ($_SERVER["REMOTE_ADDR"] == "127.0.0.1" || $_SERVER["REMOTE_ADDR"] == "::1");
+   	  	return Http::getIpAddress() === '127.0.0.1' || Http::getIpAddress() === '::1';
    	}
 
 	/**
@@ -414,7 +414,7 @@ class Router
 	 */
    	static public function isHttps()
    	{
-   		return (isset($_SERVER["HTTPS"]) && $_SERVER["HTTPS"] != "off");
+   		return Http::fromServer('HTTPS', '') !== '' && Http::fromServer('HTTPS') !== 'off';
    	}
 
 	/**
@@ -456,8 +456,8 @@ class Router
 	   		   isset($this -> url_parts[$start_key + 1]) && is_numeric($this -> url_parts[$start_key + 1]))
 	   		   return intval($this -> url_parts[$start_key + 1]);
    		}
-   		else if(isset($_GET[$start_key]) && $_GET[$start_key])
-   			return intval($_GET[$start_key]);
+   		else if($value = Http::fromGet($start_key))
+   			return intval($value);
 
 		return 1;
    	}

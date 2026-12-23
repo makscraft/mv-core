@@ -178,7 +178,7 @@ class ModelSimple extends Model
 				}
 				
 				$param = ($type == 'date' || $type == 'date_time') ? "sql" : "";
-				$value = Service::cleanHtmlSpecialChars($object -> getValue($param));
+				$value = Service::cleanHtmlSpecialChars($object -> getValue($param) ?? '');
 				
 				if($type == 'image' || $type == 'file')
 					$value = Service::removeFileRoot($value);

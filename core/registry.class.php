@@ -11,7 +11,7 @@ class Registry
 	 * Works together with 'Version' setting from config/settings.php 
 	 * @var float
 	 */
-	private static float $version = 3.5;
+	private static float $version = 4.0;
 	
 	/**
 	 * Instance of singleton pattern to keep only one copy of object.
@@ -59,7 +59,7 @@ class Registry
 		];
 
 		$name = $files[basename($file)];
-		require_once $file;
+		require $file;
 
 		return $$name;
 	}
@@ -72,8 +72,11 @@ class Registry
 		if(isset($settings_list['MainPath']) && $settings_list['MainPath'] !== '/')
 			$settings_list['MainPath'] = '/'.preg_replace('/^\/?(.+[^\/])\/?$/', '$1', $settings_list['MainPath']).'/';
 
+		//Root application path without trailing slash
+		$settings_list['RootPath'] = preg_replace('/(\\\\|\/)$/', '', $settings_list['IncludePath']);
+
 		//Some servers have trailing slash in DOCUMENT_ROOT, some not...
-		$settings_list['DocumentRoot'] = preg_replace('/(\\\\|\/)$/', '', $_SERVER['DOCUMENT_ROOT']);
+		$settings_list['DocumentRoot'] = preg_replace('/(\\\\|\/)$/', '', Http::fromServer('DOCUMENT_ROOT', ''));
 
 		//Absolute path to userfiles folder
 		$settings_list['FilesPath'] = $settings_list['IncludePath'].$settings_list['FilesPath'].'/';
@@ -93,7 +96,7 @@ class Registry
 		}
 
 		//Tries to define native server domain
-		if('' !== $settings_list['ServerDomain'] = $_SERVER['SERVER_NAME'] ?? '')
+		if('' !== $settings_list['ServerDomain'] = Http::fromServer('SERVER_NAME', ''))
 		{
 			$settings_list['ServerDomain'] = 'http'.(Http::isHttps() ? 's' : '').'://'.$settings_list['ServerDomain'];
 
@@ -155,8 +158,12 @@ class Registry
 				$message = "The name of model '".$name."' is forbidden, please try different one.";
 				Debug::displayError($message);
 			}
-		}			
+		}
 
+		foreach(['MaxFileSize', 'MaxImageSize'] as $key)
+			if(isset(self::$settings[$key]) && preg_match('/^\d+mb$/ui', self::$settings[$key]))
+				self::$settings[$key] = intval(substr(self::$settings[$key], 0, -2)) * 1048576;
+		
 		return $this;
 	}
 
@@ -168,14 +175,14 @@ class Registry
 		$names = [];
 
 		foreach(self::$settings['Models'] as $name)
-			$names[strtolower($name)] = strtolower(preg_replace('/([a-z])([A-Z])/', '$1_$2', $name));
+			$names[strtolower($name)] = self::snakeCaseClassName($name);
 
 		self::$settings['ModelsLower'] = $names;
 
 		$names = [];
 
 		foreach(self::$settings['Plugins'] as $name)
-			$names[strtolower($name)] = strtolower(preg_replace('/([a-z])([A-Z])/', '$1_$2', $name));
+			$names[strtolower($name)] = self::snakeCaseClassName($name);
 
 		self::$settings['PluginsLower'] = $names;
 
@@ -196,6 +203,14 @@ class Registry
 	{
 		return str_replace(' ', '', ucwords(str_replace('_', ' ', $name)));
 	}
+
+	/**
+	 * Transforms names of models and plugins to snake case.
+	 */
+	static public function snakeCaseClassName(string $name)
+	{
+		return strtolower(preg_replace('/([a-z])([A-Z])/', '$1_$2', $name));
+	}	
 
 	/**
 	 * Creates aliases between old and new names of core classes.
@@ -349,7 +364,7 @@ class Registry
 		if($key === 'SecretCode' || $key === 'APP_TOKEN')
 			return self::getSetting($key);
 
-		return isset(self::$settings[$key]) ? self::$settings[$key] : $default;
+		return self::$settings[$key] ?? $default;
 	}
 	
 	/**
@@ -370,6 +385,18 @@ class Registry
 	{
 		self::$settings[$key] = $value;
 	}
+
+	/**
+	 * Add one setting value into setting array of values.
+	 */
+	static public function add(string $setting, ?string $key, mixed $value)
+	{
+		if(isset(self::$settings[$setting]) && is_array(self::$settings[$setting]))
+			if(is_null($key))
+				self::$settings[$setting][] = $value;
+			else
+				self::$settings[$setting][$key] = $value;
+	}	
 	
 	/**
 	 * Gets one setting by it's key from common settings db table named 'settings'.
@@ -507,7 +534,8 @@ class Registry
 	{
 		if(in_array($table, self::$settings['ModelsLower']))
 			return array_search($table, self::$settings['ModelsLower']);
-
+		else if(mb_strtolower($table) === 'users')
+			return 'users';
 
 		return '';
 	}
@@ -574,7 +602,7 @@ class Registry
 	public function findAutoStartingPlugins()
 	{
 		self::$settings['AutoStartingPlugins'] = [];
-		$old_version = self::getInitialVersion() < 3.2 ? true : false;
+		$old_version = self::getInitialVersion() < 3.2;
 
 		foreach(self::$settings['Plugins'] as $plugin)
 		{
@@ -587,13 +615,12 @@ class Registry
 				if($reflection -> hasProperty('auto_start'))
 				{
 					$property = $reflection -> getProperty('auto_start');
-    				$property -> setAccessible(true);
-					$value = $property -> getDefaultValue();
 
-					if(!$old_version)
-						$auto_start = (bool) $value;
-					else if($value !== null)
-						$auto_start = (bool) $value;
+					if($old_version)
+    					$property -> setAccessible(true);
+					
+					if(null !== $value = $property -> getDefaultValue())
+						$auto_start = (bool) $value;						
 				}
 			}
 

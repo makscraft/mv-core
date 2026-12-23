@@ -4,13 +4,9 @@ $admin_panel -> user -> extraCheckModelRights($model -> getModelClass(), 'read')
 
 $model -> setUser($admin_panel -> user);
 $model -> setId(-1) -> getDataFromDb();
-$current_tab = $model -> checkCurrentTab();
 
 $admin_panel -> runVersions($model);
 $url_params = 'model='.$model -> getModelClass().'&action=simple';
-
-if($current_tab)
-	$url_params .= '&current-tab='.$current_tab;
 			
 $admin_panel -> versions -> setUrlParams($url_params);
 
@@ -29,11 +25,7 @@ if(Http::isPostRequest() && 'simple' === Http::fromGet('update'))
 		$model -> update('backend');
 		$redirect = Registry::get('AdminPanelPath').'?model='.$model -> getModelClass().'&action=simple';	
 
-        if($current_tab)
-            $redirect .= '&current-tab='.$current_tab;
-
-		FlashMessages::add('success', I18n::locale('done-update'));
-		
+		FlashMessages::add('success', I18n::locale('done-update'));		
         Http::redirect($redirect);
 	}
 }
@@ -78,13 +70,10 @@ include $registry -> getSetting("IncludeAdminPath")."includes/header.php";
 			    include $file_name;
 			  	  
 		 	$form_action = "?model=".$model -> getModelClass()."&action=simple&update=simple";
-
-		 	if($current_tab)
-		 	    $form_action .= "&current-tab=".$current_tab;
 		 ?>
-	     <form class="model-elements-form" method="post" id="<?php echo $model -> getModelClass(); ?>" enctype="multipart/form-data" action="<?php echo $form_action; ?>">
+	     <form data-model="<?php echo $model -> getModelClass(); ?>" class="model-elements-form" method="post" id="<?php echo $model -> getModelClass(); ?>" enctype="multipart/form-data" action="<?php echo $form_action; ?>">
             <?php 
-         	    $form_html = $model -> displayModelFormInAdminPanel($current_tab);
+         	    $form_html = $model -> displayModelFormInAdminPanel();
 			  	  
                 if(is_array($form_html))
                	    echo $form_html[1];

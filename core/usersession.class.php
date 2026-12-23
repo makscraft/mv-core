@@ -59,8 +59,8 @@ class UserSession
 		
 		 //Begins session for new user and saves user's data in DB
 		$this -> db -> query("INSERT INTO ".$this -> table."(`user_id`,`session_id`,`ip_address`,`user_agent`,`last_hit`)
-		                      VALUES('".$this -> id."','".session_id()."','".ip2long($_SERVER['REMOTE_ADDR'])."',
-						       '".md5($_SERVER['HTTP_USER_AGENT'])."', ".$this -> db -> now().")");
+		                      VALUES('".$this -> id."','".session_id()."','".ip2long(Http::getIpAddress())."',
+						       '".Service::fastHash(Http::getUserAgent())."', ".$this -> db -> now().")");
 	}
 	
 	/**
@@ -92,10 +92,10 @@ class UserSession
 							                FROM `".$this -> table."` 
 											WHERE `user_id`='".$this -> id."' 
 											AND `session_id`='".session_id()."'");
-												
+									
 		$user = $this -> db -> getCount($this -> table, "`user_id`='".$this -> id."'
-		                                                AND `ip_address`='".ip2long($_SERVER['REMOTE_ADDR'])."' 
-														AND `user_agent`='".md5($_SERVER['HTTP_USER_AGENT'])."'
+		                                                AND `ip_address`='".ip2long(Http::getIpAddress())."' 
+														AND `user_agent`='".Service::fastHash(Http::getUserAgent())."'
 														AND `session_id`='".session_id()."'"); 
 														 //Makes sure it is the same user as previous
 		

@@ -124,12 +124,14 @@ $regionalData = [
 		'move-not-selected' => 'Убрать из выбранных',
 		'view-download' => 'Скачать / просмотреть',
 		'delete-checked' => 'Удалить отмеченные',
-		'display-fields' => 'Отображаемые поля',
+		'display-fields' => 'Колонки таблицы',
 		'with-selected' => 'С отмеченными',
 		'change-param' => 'Изменить параметр',
 		'add-param' => 'Добавить параметр',
 		'remove-param' => 'Удалить параметр',
-		'download-file' => 'Скачать файл',		
+		'download-file' => 'Скачать файл',
+		'light-mode' => 'Светлая тема',
+		'dark-mode' => 'Тёмная тема',
 
 		/* Interface */
 		'language' => 'Язык',

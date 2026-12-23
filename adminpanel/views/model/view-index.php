@@ -228,7 +228,10 @@ include $registry -> getSetting('IncludeAdminPath')."includes/header.php";
 	        ?>
 			
             <div id="fields-list">
-               	<input class="button-light<?php if($show_filters_column) echo " no-display"; ?>" type="button" id="show-filters" value="<?php echo I18n::locale('filters'); ?>" />
+               <?php
+               		if($model -> getModelClass() != 'log' && $model -> getModelClass() != 'garbage')
+               			include $registry -> getSetting('IncludeAdminPath').'includes/operations.php';
+               ?>
                	<input class="button-list" type="button" id="fields-list-button" value="<?php echo I18n::locale('display-fields'); ?>" />
                	<div class="list">
                     <div class="m2m-wrapper">
@@ -262,11 +265,7 @@ include $registry -> getSetting('IncludeAdminPath')."includes/header.php";
                         <input class="cancel button-dark" value="<?php echo I18n::locale('cancel') ?>" type="button" />
                      </div>
                </div>
-
-               <?php
-               		if($model -> getModelClass() != "log" && $model -> getModelClass() != "garbage")
-               			include $registry -> getSetting('IncludeAdminPath')."includes/operations.php";
-               ?>
+			   <input class="button-light<?php if($show_filters_column) echo " no-display"; ?>" type="button" id="show-filters" value="<?php echo I18n::locale('filters'); ?>" />
             </div>
         </div>
 

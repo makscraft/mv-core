@@ -2,55 +2,58 @@
 Http::isAjaxRequest('post', true);
 
 //Process of garbage cleanup
-if(isset($_POST['empty-recycle-bin']))
+if(Http::requestHas('empty-recycle-bin'))
 {
 	$model = new Garbage();
 	
 	if($admin_panel -> user -> checkModelRights("garbage", "delete"))
-		if($_POST['empty-recycle-bin'] == "count") //If just count records to delete from garbage
+		if(Http::fromPost('empty-recycle-bin') === 'count') //If just count records to delete from garbage
 		{
 			if(!$garbage_number = Database::instance() -> getCount("garbage"))
 				exit();
 			
-			$arguments = array('number' => $garbage_number, 'records' => '*number');
-			echo I18n::locale('number-records', $arguments);
+			$arguments = ['number' => $garbage_number, 'records' => '*number'];
+			Http::responseText(I18n::locale('number-records', $arguments));
 		}
-		else if($_POST['empty-recycle-bin'] == "process" && isset($_POST['iterations-left'])) //Process of final delete of records
+		else if(Http::fromPost('empty-recycle-bin') === 'process' && Http::requestHas('iterations-left')) //Process of final delete of records
 		{
 			sleep(1);
 			set_time_limit(180);			
 			
 			$model -> emptyGarbage(50);
 			
-			if(intval($_POST['iterations-left']) == 1)
+			if(intval(Http::fromPost('iterations-left')) === 1)
 			{
 				Filemanager::makeModelsFilesCleanUp();
 				FlashMessages::add('success', I18n::locale('done-delete'));
 			}
 		}
 	
-	exit();
+	Http::responseText('');
 }
 
 //Response when call bulk operation in main table of model in admin panel
 $xml = "<response>\n";
 $model = Http::fromPost('model');
+$action = Http::fromPost('action');
+$ids = Http::fromPost('ids', '');
+$value = Http::fromPost('value');
 
-if($model && (Registry::checkModel($model) || $model == 'garbage'))
+if($model && (Registry::checkModel($model) || $model === 'garbage'))
 {
-	$ids = explode(',', $_POST['ids']);
+	$ids = explode(',', $ids);
 	$simple_types = array("date", "date_time", "int", "float");
 	
-	if($_POST['action'] != 'delete' && $_POST['action'] != 'restore')
+	if($action != 'delete' && $action != 'restore')
 	{
 		$model = new $model();
-		$object = $model -> getElement($_POST['action']);
+		$object = $model -> getElement($action);
 		
 		if(!$object)
 			$xml .= "<error>1</error>\n";
 		else if($object -> getType() == 'bool')
 		{
-			$key = $_POST['value'] ? 'yes' : 'no';
+			$key = $value ? 'yes' : 'no';
 			$xml .= "<value>".I18n::locale($key)."</value>\n";
 		}
 		else if($object -> getType() == 'enum')
@@ -71,7 +74,7 @@ if($model && (Registry::checkModel($model) || $model == 'garbage'))
 				$xml .= "<values_list>\n".$model -> defineAvailableParents($ids)."</values_list>\n";
 		}
 		else if(($object -> getType() == 'many_to_many' ||  $object -> getType() == 'group') && 
-		        ($_POST['value'] == "add" || $_POST['value'] == "remove"))
+		        ($value === "add" || $value === "remove"))
 		{
 			if($object -> getProperty("long_list"))
 				$xml .= "<long_list>".intval($object -> getProperty("long_list"))."</long_list>\n";
@@ -88,7 +91,7 @@ if($model && (Registry::checkModel($model) || $model == 'garbage'))
 		}
 	}
 	
-	if($_POST['action'] == 'delete' || $_POST['action'] == 'restore')
+	if($action === 'delete' || $action === 'restore')
 	{
 		$arguments = array('number' => count($ids), 'records' => '*number');
 		$xml .= "<number_records>".I18n::locale('number-records', $arguments)."</number_records>\n";

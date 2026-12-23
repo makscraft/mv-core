@@ -41,7 +41,7 @@ if(Http::requestHas('login', 'password'))
 	if($login_attempts + 1 >= Login::ATTEMPTS_NUMBER)
 		$result['captcha'] = time();
 
-	if($login_filled && $password_filled && !count($errors))
+	if($login_filled && $password_filled && empty($errors))
 	{
 		if($login_attempts < Login::ATTEMPTS_NUMBER)
 			$login -> addNewLoginAttempt($login_filled);
@@ -70,7 +70,7 @@ if(Http::requestHas('login', 'password'))
 				$errors = [];
 		}
 		
-		if(!count($errors))
+		if(empty($errors))
 		{
 			if($id = $login -> loginUser($login_filled, $password_filled))
 			{

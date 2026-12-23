@@ -63,8 +63,8 @@ class Email
 		$from = $registry -> getSetting("EmailFrom");
 		$from = $headers['From'] ?? $from;
 
-   		if(!$from && isset($_SERVER["SERVER_NAME"]))
-   			$from = "no-reply@".$_SERVER["SERVER_NAME"];
+   		if(!$from && $server = Http::fromServer('SERVER_NAME', ''))
+   			$from = "no-reply@".$server;
 		
 		if(!count(self::$template))
 			self::setTemplate("default");

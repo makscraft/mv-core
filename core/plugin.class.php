@@ -22,7 +22,7 @@ abstract class Plugin extends ModelInitial
 	 * Says if we need to start the plugin right after main MV object (Builder class) is constructed.
 	 * @var bool
 	 */
-	protected ?bool $auto_start = null;
+	protected $auto_start = null;
 	
 	public function __construct()
 	{

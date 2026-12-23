@@ -58,7 +58,7 @@ class Menu
 		if((!count($model_data) && !$model_object -> checkDisplayParam('delete_actions')) || 
 		   (!$model_object -> checkDisplayParam('update_actions') && !$model_object -> checkDisplayParam('delete_actions')) ||
 		    !$model_object -> checkDisplayParam('mass_actions'))
-			return "";
+			return '';
 		
 		$html = "<div class=\"multi-actions-menu\">\n";
 		$html .= "<input class=\"button-list\" type=\"button\" value=\"".I18n::locale('with-selected')."\" />\n";
@@ -152,7 +152,7 @@ class Menu
 			
 			$href = Registry::get('AdminPanelPath').'?model='.$model;
 
-			if(get_parent_class($object) == 'ModelSimple')
+			if(get_parent_class($object) === 'ModelSimple')
 				$href .= '&action=simple';
 			else			
 				$href .= '&action=index';

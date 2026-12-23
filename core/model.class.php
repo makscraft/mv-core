@@ -67,25 +67,30 @@ class Model extends ModelBase
 				if(Registry::getInitialVersion() < 3.0 && $object -> getProperty('linking_table') === '')
 				{
 					$message = "You need to specify 'linking_table' ";
-					$message .= "parameter for element '".$name."' in model '".get_class($this)."'.";
+					$message .= "parameter for field '".$name."' in model '".get_class($this)."'.";
 					Debug::displayError($message);
 				}
 				else if(Registry::getInitialVersion() >= 3.0 && $object -> getProperty('linking_table') !== '')
 				{
 					$message = "Since MV version 3.0 you don't need to specify 'linking_table' property ";
-					$message .= " for element '".$name."' in model '".get_class($this)."'.";
+					$message .= " for field '".$name."' in model '".get_class($this)."'.";
 
 					Debug::displayError($message);
 				}
 
 				if(Registry::getInitialVersion() >= 3.3)
-					if(strtolower($model_class) !== $object -> getName())
+				{
+					$check_name = Registry::snakeCaseClassName($model_class);
+
+					if($check_name !== $object -> getName())
 					{
-						$message = "Model element name for many_to_many datatype must have the value (third parameter): ".strtolower($model_class);
-						$message .= "<br>Model: ".get_class($this).", element: ".$object -> getCaption();
+						$message = "Model field name for 'many_to_many' datatype must have the value (third parameter): '".$check_name."'.<br>";
+						$message .= "Model: '".get_class($this)."'<br>";
+						$message .= "Field: ['".$object -> getCaption()."', 'many_to_many', '".$check_name."', [...]]";
 
 						Debug::displayError($message);
 					}				
+				}
 
 				$object -> setSelfModel(get_class($this));
 
@@ -140,11 +145,11 @@ class Model extends ModelBase
 					$object -> setSelfModel(get_class($this));
 					$this -> parent_field = $name;
 					
-					if(isset($_GET[$this -> parent_field]))
+					if(null !== $parent_value = Http::fromGet($this -> parent_field))
 					{
-						if($_GET[$this -> parent_field] != 'all')
+						if($parent_value !== 'all')
 						{
-							$this -> parent_id = intval($_GET[$this -> parent_field]);
+							$this -> parent_id = intval($parent_value);
 							$this -> url_params['parent'] = $this -> parent_field."=".$this -> parent_id;
 						}
 					}
@@ -398,14 +403,14 @@ class Model extends ModelBase
 			{
 				$type = $this -> elements[$name] -> getType();
 				
-				if($type == "date")
+				if($type == 'date')
 					$this -> elements[$name] -> setDisplaySelects(false); 
 				
-				if(($type == "file" || $type == "image") && is_file($value))
-					$this -> elements[$name] -> setRealValue($value, '');
-				else if($type == "order" || $type == "parent")
+				if(($type == 'file' || $type == 'image') && is_file($value))
+					$this -> elements[$name] -> setValue($value);
+				else if($type == 'order' || $type == 'parent')
 				{
-					if($type == "order" && !$value)
+					if($type == 'order' && !$value)
 					{
 						if($parent_field = $this -> getParentField())
 							if(isset($source[$parent_field]) && $source[$parent_field])
@@ -427,49 +432,39 @@ class Model extends ModelBase
 	{
 		$this -> getDataFromArray($_POST);
 		
-		$row = (get_parent_class($this) != "ModelSimple") ? $this -> getById() : $this -> loadData();
+		$row = get_parent_class($this) != 'ModelSimple' ? $this -> getById() : $this -> loadData();
 
-		//Tmp files cleanup
-		Filemanager::deleteOldFiles($this -> registry -> getSetting("FilesPath")."tmp/");
-		Filemanager::deleteOldFiles($this -> registry -> getSetting("FilesPath")."tmp/filemanager/");
-		
+		if([] != $this -> defineFilesTypesFields())
+			Filemanager::cleanTemporaryFiles(['admin', 'uploads', 'uploads/admin']);
+
 		foreach($this -> elements as $name => $object)
 		{
 			$type = $object -> getType();
 			
-			if(!$this -> checkIfFieldEditable($name) && isset($row[$name]))
+			if(!$this -> checkIfFieldEditable($name) && is_array($row) && isset($row[$name]))
 			{
-				if($type == "date" || $type == "date_time")
+				if($type == 'date' || $type == 'date_time')
 				{
 					$this -> elements[$name] -> setDisplaySelects(false);					
-					$object -> setValue(I18n::dateFromSQL($row[$name], "no-seconds"));
+					$object -> setValue(I18n::dateFromSQL($row[$name], 'no-seconds'));
 				}
 				else if($type == 'multi_images')
 					$object -> setValuesWithRoot($row[$name]);
 				else if($type == 'image' || $type == 'file')
-				{
-					$file = Service::addFileRoot($row[$name]);
-					
-					if(is_file($file))
-						$object -> setRealValue($file, basename($file));
-				}		
+					$object -> setValue(Service::addFileRoot($row[$name]));
 				else
 					$object -> setValue($row[$name]);				
 			}
 			else if($type == 'image' || $type == 'file')
 			{
-				if(isset($_FILES[$name]) && !isset($_POST['value-'.$name]))
-					$object -> setValue($_FILES[$name]);
-				else if(isset($_POST['value-'.$name]) && $_POST['value-'.$name])
-				{
-					$data = $object -> unpackUploadedFileData($_POST['value-'.$name]);
-					
-					if(is_array($data))
-						$object -> setRealValue($data['path'], $data['name']);
-				}
+				if(null !== $file = Http::getSingleUploadedFile($name))
+					$object -> setUploadedFileData($file);
+				else if($file = Http::fromPost('value-'.$name))
+					if($path = $object -> unpackUploadedFileData($file))
+						$object -> setValue($path);
 			}
 			else if($type == 'multi_images')
-				$object -> setValue(base64_decode($object -> getValue()));
+				$object -> setValue(Service::decodeBase64($object -> getValue() ?? ''));
 		}
 		
 		return $this;
@@ -595,7 +590,7 @@ class Model extends ModelBase
 	{
 		//Autocomplete for parent type if long list option is on
 		$request_re = Service::prepareRegularExpression(trim($request));
-		$result_rows = $this -> defineAvailableParents($ids, "autocomplete");
+		$result_rows = $this -> defineAvailableParents($ids, 'autocomplete');
 				
 		foreach($result_rows as $key => $value)
 			if(!preg_match("/".$request_re."/ui", $value))
@@ -604,26 +599,33 @@ class Model extends ModelBase
 		foreach($result_rows as $key => $value)
 			$result_rows[$key] = htmlspecialchars_decode($value, ENT_QUOTES);
 		
-		return array('query' => $request,  
-					 'suggestions' => array_values($result_rows),
-					 'data' => array_keys($result_rows));
+		return [			
+			'query' => $request,  
+			'suggestions' => array_values($result_rows),
+			'data' => array_keys($result_rows)
+		];
 	}
 	
 	public function validate()
 	{
 		$arguments = func_get_args();
-		$fields = (isset($arguments[0]) && is_array($arguments[0])) ? $arguments[0] : false;
-		$simple_model = (get_parent_class($this) == "ModelSimple");
+		$fields = isset($arguments[0]) && is_array($arguments[0]) ? $arguments[0] : false;
+		$simple_model = get_parent_class($this) === 'ModelSimple';
 		
 		foreach($this -> elements as $name => $object)
-			if(!$fields || in_array($name, $fields))
+			if($fields === false || in_array($name, $fields))
 			{
-				if($object -> getType() == 'password')
+				if($object -> getType() === 'password')
 					if(($this -> id && !$simple_model) || ($simple_model && $this -> data[$name]))
 						$object -> setRequired(false); //We may not fill the password on update even if it was required				
 								
-				if($object -> validate(get_class($this), $this -> id) -> getError()) //Collects all errors
-	            	$this -> errors[] = array($object -> getCaption(), $object -> getError(), $name);
+				//Collects all errors
+				if($object -> validate(get_class($this), $this -> id) -> getError())
+	            	$this -> errors[] = [$object -> getCaption(), $object -> getError(), $name];
+				
+				if($object -> getError() === null)
+					if($object -> getType() === 'file' || $object -> getType() === 'image')
+						$object -> moveUploadedFileIntoTmpDirectory();
 			}
 		
       	return (bool) count($this -> errors);		
@@ -673,7 +675,7 @@ class Model extends ModelBase
 		if($type == 'order' && !$object -> getValue())
 			$this -> setLastOrder($object);
 		else if ($type == 'image' || $type == 'file')
-			$object -> copyFile(get_class($this));
+			$object -> saveUploadedFile(get_class($this));
 		else if($type == 'multi_images')
 			$object -> copyImages(get_class($this));
 		else 
@@ -683,7 +685,6 @@ class Model extends ModelBase
 	public function create()
 	{
 		$fields = $values = $fields_and_values = $version_dump = [];
-		
 		$arguments = func_get_args();
 		
 		//If we have passeed some extra data for version dump
@@ -713,23 +714,23 @@ class Model extends ModelBase
 			}
 			else
 			{
-				$param = ($type === 'date' || $type === 'date_time') ? 'sql' : '';
-				$value = $object -> getValue($param);
+				$param = $type === 'date' || $type === 'date_time' ? 'sql' : '';
+				$value = $object -> getValue($param) ?? '';
 				
 				if($type === 'image' || $type === 'file')
-					$value = Service::removeFileRoot((string) $value);
+					$value = Service::removeFileRoot($value);
 					
 				$value = Service::cleanHtmlSpecialChars((string) $value);				
 				$version_dump[$name] = $fields_and_values[$name] = $value;
-			}			
+			}
 		}
 		
-		$in_transaction = (method_exists(Database::$pdo, "inTransaction")) ? Database::$pdo -> inTransaction() : true;
+		$in_transaction = method_exists(Database::$pdo, 'inTransaction') ? Database::$pdo -> inTransaction() : true;
 		
 		if(!$in_transaction)
 			$this -> db -> beginTransaction();
 
-		if(method_exists($this, "beforeCreate")) //Trigger before creating a record 
+		if(method_exists($this, 'beforeCreate')) //Trigger before creating a record 
 		{
 			$result_values = $this -> beforeCreate($version_dump);
 			
@@ -763,11 +764,11 @@ class Model extends ModelBase
 		$name = $this -> tryToDefineName($version_dump);
 		
 		if($this -> user)
-			Log::write($this -> getModelClass(), $this -> id, $name, $this -> user -> getId(), "create");
+			Log::write($this -> getModelClass(), $this -> id, $name, $this -> user -> getId(), 'create');
 		
 		$this -> updateManyToManyTables();
 		
-		if(method_exists($this, "afterCreate"))
+		if(method_exists($this, 'afterCreate'))
 			$this -> afterCreate($this -> id, $version_dump);
 			
 		Cache::cleanByModel($this -> getModelClass());
@@ -786,11 +787,12 @@ class Model extends ModelBase
 		if(isset($arguments[0]) && is_numeric($arguments[0]) && intval($arguments[0]))
 			$this -> id = intval($arguments[0]);
 			
-		if(!$this -> id) return $this;		
+		if(!$this -> id)
+			return $this;		
 		
 		if(isset($arguments[0]) && is_array($arguments[0]))
 		{
-			$row = $arguments[0]; //Gets the content from argument (maybe old version)
+			$row = $arguments[0]; //Gets the content from argument (old version from Versions)
 			$load_version = true;
 		}
 		else		
@@ -803,7 +805,7 @@ class Model extends ModelBase
 			if(isset($row[$name]))
 			{
 				if($type == 'image' || $type == 'file')
-					$object -> setRealValue(Service::addFileRoot($row[$name]), basename($row[$name]));
+					$object -> setValue($row[$name] ? Service::addFileRoot($row[$name]) : null);
 				else if($type == 'multi_images')
 					$object -> setValuesWithRoot($row[$name]);
 				else if($type == 'date' || $type == 'date_time')
@@ -870,11 +872,10 @@ class Model extends ModelBase
 					$this -> prepareElementValue($object);
 										
 			$param = ($type == 'date' || $type == 'date_time') ? 'sql' : '';
-
-			$value = $object -> getValue($param);
+			$value = $object -> getValue($param) ?? '';
 			
 			if($type == 'image' || $type == 'file')
-				$value = Service::removeFileRoot($value ?? '');
+				$value = Service::removeFileRoot($value);
 			
 			if(is_string($value))
 				$value = Service::cleanHtmlSpecialChars($value);
@@ -1016,33 +1017,18 @@ class Model extends ModelBase
 		$this -> id = null;
 		$this -> errors = [];
 		
-		foreach($this -> elements as $field => $object)
-		{
-			$object -> setValue('');
-			$object -> setError('');
-		}
+		foreach($this -> elements as $key => $object)
+			$this -> elements[$key] -> setValue(null) -> setError(null);
 		
 		return $this;
 	}
 					
-	public function displayModelFormInAdminPanel()
+	public function displayModelFormInAdminPanel(string $flag = '')
 	{
 		$html = $tabs_html = '';
-		$current_tab = 1;
-		$arguments = func_get_args();
-		$action_create = false;
+		$action_create = $flag === 'create';
 		$ordered_fields = [];
-		
-		if(isset($arguments[0]) && $arguments[0] == "create")
-		{
-			if(isset($arguments[1]) && $arguments[1])
-				$current_tab = intval($arguments[1]);
-				
-			$action_create = true;
-		}
-		else if(isset($arguments[0]))
-			$current_tab = intval($arguments[0]);
-			
+					
 		if(count($this -> display_params["fields_groups"]))
 		{
 			$index = 1;
@@ -1052,14 +1038,12 @@ class Model extends ModelBase
 			foreach($this -> display_params["fields_groups"] as $name => $fields_list)
 				if(count($fields_list))
 				{
-					$active = ($index == $current_tab) ? " class=\"active\"" : '';
-					$hidden_tr = ($current_tab == $index) ? '' : " no-display";
-					$tabs_html .= "<li".$active." id=\"tab-group-".$index."\">".$name."</li>";
+					$tabs_html .= "<li id=\"tab-group-".$index."\">".$name."</li>";
 					
 					foreach($fields_list as $field)
 						if(isset($this -> elements[$field]))						
 						{				
-							$fields_groups[$field] = "tab-group-".$index.$hidden_tr;
+							$fields_groups[$field] = "tab-group-".$index." no-display";
 							$ordered_fields[] = $field;
 						}
 					
@@ -1110,7 +1094,7 @@ class Model extends ModelBase
 					$object -> setDisplaySelects(false); 
 			}
 				
-			if($action_create && empty($_POST)) //Sets default values for date and bool fields
+			if($action_create && Http::isGetRequest()) //Sets default values for date and bool fields
 				if($type == "bool" && $object -> getProperty("on_create"))
 					$object -> setValue(true);
 				else if($type == "date" && $object -> getProperty("now_on_create"))
@@ -1144,7 +1128,7 @@ class Model extends ModelBase
 			   method_exists($this, $object -> getProperty("display_method")))
 			{
 				$method = $object -> getProperty("display_method");
-				$html .= $this -> $method($object -> getValue());
+				$html .= $this -> $method($object -> getValue() ?? '');
 			}
 			else if($type == "bool")
 				$html .= $object -> displayHtmlTumbler();
@@ -1159,39 +1143,37 @@ class Model extends ModelBase
 	
 	static public function processErrorText(string|array $error, ?object $object)
 	{
-		//Preparing for operations
-		$registry = Registry::instance();
 		$type = false;
 		
 		if(!is_array($error))
-			$error = array('', $error);
+			$error = ['', $error];
 			
-		$arguments = array('field' => $error[0]);
+		$arguments = ['field' => $error[0]];
 		$needs_translation = false;
 		
 		if(is_object($object))
 			$type = $object -> getType();
 			
-		if(preg_match("/^\{.*\}$/", $error[1]))
+		if(preg_match('/^\{.*\}$/', $error[1]))
 		{
 			$needs_translation = true;
-			$error[1] = preg_replace("/^\{(.*)\}$/", "$1", $error[1]);
+			$error[1] = preg_replace('/^\{(.*)\}$/', '$1', $error[1]);
 		}
 		
 		//Extracting the settings
-		$images_formats = implode(', ', $registry -> getSetting("AllowedImages"));
-		$max_image_size = $registry -> getSetting("MaxImageSize");
-		$max_image_width = $registry -> getSetting("MaxImageWidth");
-		$max_image_height = $registry -> getSetting("MaxImageHeight");
+		$images_formats = implode(', ', Registry::get('AllowedImages', []));
+		$max_image_size = Registry::get('MaxImageSize');
+		$max_image_width = Registry::get('MaxImageWidth');
+		$max_image_height = Registry::get('MaxImageHeight');
 			
 		$files_formats = false;
-		$max_file_size = $registry -> getSetting("MaxFileSize");
+		$max_file_size = Registry::get('MaxFileSize');
 		
 		//Overriding of settings
-		if($type == "image" || $type == "multi_images")
+		if($type == 'image' || $type == 'multi_images')
 		{
 			$property = $object -> getProperty('allowed_extensions');
-			$images_formats = (is_array($property) && count($property)) ? implode(', ', $property) : $images_formats;
+			$images_formats = is_array($property) && count($property) ? implode(', ', $property) : $images_formats;
 
 			$property = $object -> getProperty('max_size');
 			$max_image_size = $property ? $property : $max_image_size;
@@ -1203,13 +1185,13 @@ class Model extends ModelBase
 			$max_image_height = $property ? $property : $max_image_height;
 				
 		}
-		else if($type == "file")
+		else if($type == 'file')
 		{
 			$property = $object -> getProperty('max_size');
 			$max_file_size = $property ? $property : $max_file_size;
 				
 			$property = $object -> getProperty('allowed_extensions');
-			$files_formats = (is_array($property) && count($property)) ? implode(', ', $property) : $files_formats;				
+			$files_formats = is_array($property) && count($property) ? implode(', ', $property) : $files_formats;				
 		}
 		
 		//Adding the parameters for error messages
@@ -1584,6 +1566,7 @@ class Model extends ModelBase
 				if($name != "checkbox" && $name != "actions") //If it's field from db
 				{
 					$type = $name != 'id' ? $this -> elements[$name] -> getType() : 'id';
+					$row[$name] ??= '';
 					
 					if($name == 'name' && $this -> parent_field)
 						if($model_redirect = $this -> checkModelRedirect($row)) //If redirect to other model
@@ -1742,17 +1725,17 @@ class Model extends ModelBase
 			//Actions links (if allowed)
 			if($this -> display_params['update_actions'] || $this -> display_params['delete_actions'] || $garbage_model)
 			{
-				$html .= "<td>";
+				$html .= "<td><div class=\"actions\">";
 
 				if($garbage_model)
-					$html .= $this -> makeAdminLink($row['id'], 'restore', $name_for_actions);
+					$html .= $this -> makeAdminActionLink($row['id'], 'restore', $name_for_actions);
 				else if($this -> display_params['update_actions']) //Link to update the element
-					$html .= $this -> makeAdminLink($row['id'], 'update', $name_for_actions);
+					$html .= $this -> makeAdminActionLink($row['id'], 'update', $name_for_actions);
 					
 				if($this -> display_params['delete_actions'] || $garbage_model) //Link to delete
-					$html .= $this -> makeAdminLink($row['id'], 'delete', $name_for_actions);
+					$html .= $this -> makeAdminActionLink($row['id'], 'delete', $name_for_actions);
 					
-				$html .= "</td>\n";
+				$html .= "</div></td>\n";
 			}
 			
 			$html .= "</tr>\n";
@@ -1787,69 +1770,49 @@ class Model extends ModelBase
 	
 	public function uploadMultiImages(string $name)
 	{
-		if(!isset($this -> elements[$name]) || $this -> elements[$name] -> getType() != 'multi_images')
+		if(!isset($this -> elements[$name]) || $this -> elements[$name] -> getType() !== 'multi_images')
 			return [];
 
-		$images_data = $errors_text = $wrong_files = $uploaded_images = [];
+		$this -> elements[$name] -> setError(null);
+		$errors_text = $wrong_files = $uploaded_images = [];
 		$old_data = [];
+
+		if('' !== $value = Http::fromPost($name, ''))
+			$old_data = json_decode(Service::decodeBase64($value), true);	
 		
-		if(isset($_POST[$name]) && trim($_POST[$name]) != '')
-			$old_data = json_decode(base64_decode(trim($_POST[$name])), true);	
-		
-		if(isset($_FILES["multi-images-".$name]))
-			foreach($_FILES["multi-images-".$name] as $section => $data)
-				foreach($data as $key => $value)
-					$images_data[$key][$section] = $value;
+		$images_data = Http::collectMultipleUploadedFiles($name);
 		
 		foreach($images_data as $image)
 		{
 			$result = $this -> elements[$name] -> uploadImage($image, $old_data);
-			$error = $this -> elements[$name] -> getError();
-			
-			if(!$error)
+
+			if($result['error'] === null)
 			{
-				$old_data = $result[1];
+				$old_data = $result['input'];
 
 				$uploaded_images[] = [
-					'small' => (new Imager()) -> compress($result[0], 'admin', 150, 150),
-					'original' => $result[0]
+					'small' => (new Imager) -> compress($result['value'], 'admin', 150, 150),
+					'original' => $result['value']
 				];
 			}
 			else
 			{
-				$arguments = ['field' => $this -> elements[$name] -> getCaption()];
-				
-				if($error == 'wrong-images-type')
-					$arguments['formats'] = implode(', ', $this -> elements[$name] -> getOverriddenProperty("allowed_extensions"));
-				else if($error == 'too-heavy-image')
-					$arguments['weight'] = I18n::convertFileSize($this -> elements[$name] -> getOverriddenProperty("max_size"));
-				else if($error == 'too-large-image')
-				{
-					$arguments['size'] = $this -> elements[$name] -> getOverriddenProperty("max_width")." x ";
-					$arguments['size'] .= $this -> elements[$name] -> getOverriddenProperty("max_height");
-				}
-						
-				$error = $this -> i18n -> locale($error, $arguments);
-				$error = preg_replace("/'([^']+)'/", "&laquo;$1&raquo;", $error);
-				
-				if(!in_array($error, $errors_text))
-					$errors_text[] = $error;
+				if(!in_array($result['error'], $errors_text))
+					$errors_text[] = $result['error'];
 				
 				$wrong_files[] = $image['name'];
 			}
-			
-			$this -> elements[$name] -> setError('');
 		}
 		
 		return [
-			"input_value" => base64_encode(json_encode($old_data)),
-			"uploaded_images" => $uploaded_images,
-			"wrong_files" => implode(", ", $wrong_files),
-			"error" => implode("<br>", $errors_text)
+			'input_value' => Service::encodeBase64(json_encode($old_data)),
+			'uploaded_images' => $uploaded_images,
+			'wrong_files' => implode(', ', $wrong_files),
+			'error' => implode('<br>', $errors_text)
 		];
 	}
 		
-	public function makeAdminLink(int $id, string $action_type, string $name)
+	public function makeAdminActionLink(int $id, string $action_type, string $name)
 	{
 		$has_right = ($action_type == 'delete') ? 'delete' : 'update';
 		$has_right = $this -> user -> checkModelRights($this -> getModelClass(), $has_right);
@@ -1859,16 +1822,14 @@ class Model extends ModelBase
 		
 		if($action_type == 'delete' || $action_type == 'restore')
 		{
-			$html = "<a title=\"".I18n::locale($action_type)."\" id=\"";
+			$html = "<a title=\"".I18n::locale($action_type)."\" data-action=\"";
 			
 			if($has_right)
-			{
-			    $html .= "model-".$action_type."-".$id."-".$token."\" data=\"".$name;
-			}
+			    $html .= "model-".$action_type."-".$id."-".$token."\" data-name=\"".$name;
 			else
 			    $html .= "model-".$action_type."-deny";
 			
-			$html .= "\" class=\"single-action action-".$action_type."\"></a>\n";
+			$html .= "\" class=\"single-action action-".$action_type."\"></a>";
 		}
 		else if($action_type == 'update')
 		{
@@ -1877,7 +1838,7 @@ class Model extends ModelBase
 			$html = "<a title=\"".I18n::locale("edit")."\" href=\"";
 			$html .= $this -> registry -> getSetting('AdminPanelPath')."?model=".$this -> getModelClass();
 			$html .= "&action=update".($url_params ? "&".$url_params : '');
-			$html .= "&id=".$id."\" class=\"single-action action-".$action_type."\"></a>\n";
+			$html .= "&id=".$id."\" class=\"single-action action-".$action_type."\"></a>";
 		}
 		
 		return $html;
@@ -1885,8 +1846,8 @@ class Model extends ModelBase
 	
 	public function generateSingleActionToken(int $id)
 	{
-	    $token = $this -> registry -> getSetting("AdminPanelCSRFToken").$this -> getName();
-	    $token = Service::createHash($_SERVER["HTTP_USER_AGENT"].$token.$id.$_SERVER["REMOTE_ADDR"]);
+	    $token = $this -> getName().Registry::get('AdminPanelCSRFToken');
+	    $token = Service::createHash(Http::getIpAddress().$token.$id.Http::getUserAgent());
 	    
 	    return $token;
 	}
@@ -2055,9 +2016,9 @@ class Model extends ModelBase
 						$filters_data[$field]['values_list'] = $object -> getDataOfManyToMany();						
 					}
 					
-					if(isset($_GET[$field])) //Takes values of filters from GET
+					if(null !== $value = Http::fromGet($field)) //Takes values of filters from GET
 					{
-						$value = Filter::checkFieldValue($type, trim($_GET[$field]), $filters_data[$field]);
+						$value = Filter::checkFieldValue($type, $value, $filters_data[$field]);
 						
 						if($value != '')
 							$filters_data[$field]['value'] = $value;

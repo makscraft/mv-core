@@ -246,7 +246,7 @@ class Auth
 
             Session::start(self::$containers[self::$current]['session_key']);
             Session::set('id', $record -> id);
-            Session::set('password', md5($record -> $password_field));
+            Session::set('password', Service::fastHash($record -> $password_field));
             Session::set('token', self::generateRecordSessionToken($record));
 
             if('' !== $last_login_field = self::$containers[self::$current]['last_login_field'])
@@ -321,7 +321,7 @@ class Auth
         $record = self::$model -> find(Session::get('id'));
         $password_field = self::$containers[self::$current]['password_field'];
 
-        if(is_object($record) && md5($record -> $password_field) === Session::get('password'))
+        if(is_object($record) && Service::fastHash($record -> $password_field) === Session::get('password'))
         {
             if(self::generateRecordSessionToken($record) === Session::get('token'))
             {
@@ -349,11 +349,11 @@ class Auth
     static protected function checkIpAndBrowser(): bool
     {
         if(self::$containers[self::$current]['watch_ip'])
-            if(Session::getParameter('ip_hash') !== md5($_SERVER['REMOTE_ADDR']))
+            if(Session::getParameter('ip_hash') !== Service::fastHash(Http::getIpAddress()))
                 return false;
         
         if(self::$containers[self::$current]['watch_browser'])
-            if(Session::getParameter('browser_hash') !== md5($_SERVER['HTTP_USER_AGENT']))
+            if(Session::getParameter('browser_hash') !== Service::fastHash(Http::getUserAgent()))
                return false;
 
         return true;
@@ -369,7 +369,7 @@ class Auth
         $key = self::$current.Registry::get('SecretCode').Debug::browser();
         $key .= self::$containers[self::$current]['login_field'];
 
-        return 'remember_'.substr(md5($key), 5, 10);
+        return 'remember_'.Service::fastHash($key, true);
     }
 
     /**
@@ -623,7 +623,7 @@ class Auth
 		$token = $record -> id.Registry::get('SecretCode');
 		$token .= Debug::browser().session_id();
 		
-		return md5($token);
+		return Service::fastHash($token);
 	}
 
     /**
@@ -642,7 +642,7 @@ class Auth
 
         return [
             'browser' => Debug::browser(),
-            'browser_digits' => (int) preg_replace('/\D/', '', md5(Debug::browser().Registry::get('SecretCode'))),
+            'browser_digits' => (int) preg_replace('/\D/', '', Service::fastHash(Debug::browser().Registry::get('SecretCode'))),
             'secret' => Registry::get('SecretCode'),
             'digits' => $record ? strlen(strval($record -> id)) : 0,
             'id_offset' => preg_replace('/\D/', '', Registry::get('SecretCode')),
@@ -651,7 +651,7 @@ class Auth
             'first_separator_flat' => $separators[ord($first_separator) % 6],
             'second_separator_flat' => $separators[ord($second_separator) % 6],
             'filetime_offset' => filemtime(__FILE__),
-            'record_data' => $record ? md5($record -> id.$record -> $login_field.$record -> $password_field.$record -> $token_field) : ''
+            'record_data' => $record ? Service::fastHash($record -> id.$record -> $login_field.$record -> $password_field.$record -> $token_field) : ''
         ];
     }
 

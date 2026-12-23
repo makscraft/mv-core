@@ -1,16 +1,17 @@
-<?php 
+<?php
 Http::isAjaxRequest('post', true);
-$model = Http::fromPost('model');
-$field = Http::fromPost('current_multi_images_field');
+$model = Http::fromGet('model-name');
+$field = Http::fromGet('field-name');
 $json = [];
 
-if($model && $field && !empty($_FILES))
+if($model && $field && Http::hasUploadedFiles($field))
+{
+	Filemanager::cleanTemporaryFiles(['uploads', 'uploads/admin']);
+	
 	if(Registry::checkModel($model))
-	{
-		$model = new $model();
-		$json = $model -> uploadMultiImages($_POST['current_multi_images_field']);
-	}
+		$json = (new $model) -> uploadMultiImages($field);
 	else
 		$json = ['error' => I18n::locale('upload-file-error')];
+}
 
 Http::responseJson($json);

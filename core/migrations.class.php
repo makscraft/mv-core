@@ -45,22 +45,30 @@ class Migrations
 		return count($this -> migrations_list);
 	}
 	
-	public function scanModels()
+	public function scanModels(array $models = [])
 	{
-		if($this -> in_console)
-			$models = Registry::get('Models');
-		else
-			$models = array_keys(Registry::get('ModelsLower'));
-
-		$sql = [];
+		$sql = $models_objects = [];
 		
-		foreach($models as $model_name)
+		if(empty($models))
 		{
-			if(!$this -> in_console)
-				$model_name = mb_strtolower($model_name, "utf-8");
+			if($this -> in_console)
+				$models = Registry::get('Models');
+			else
+				$models = array_keys(Registry::get('ModelsLower'));
 
-			$model_object = new $model_name();
+			foreach($models as $name)
+			{
+				if(!$this -> in_console)
+					$name = mb_strtolower($name, 'utf-8');
 
+				$models_objects[] = new $name();
+			}
+		}
+		else
+			$models_objects = $models;
+		
+		foreach($models_objects as $model_object)
+		{
 			$table = $model_object -> getTable();
 			$table_exists = Database::$adapter -> ifTableExists($table);
 			
@@ -210,7 +218,7 @@ class Migrations
 			
 			if($can_run)
 			{
-				$html .= "<input type=\"button\" id=\"migration-".md5($key)."\" class=\"button-light run-one-migration\"";
+				$html .= "<input type=\"button\" id=\"migration-".Service::fastHash($key)."\" class=\"button-light run-one-migration\"";
 				$html .= " value=\"Run migration\" />\n";
 			}
 			
@@ -224,15 +232,15 @@ class Migrations
 	public function checkMigrationKeyToken(string $token)
 	{
 		foreach($this -> migrations_list as $key => $sql)
-			if(md5($key) == $token)
+			if(Service::fastHash($key) == $token)
 				return $key;
 	}
 	
 	public function createAllMigrationsToken()
 	{
-		$token = implode("/", array_keys($this -> migrations_list)).$_SERVER["REMOTE_ADDR"].$_SERVER["HTTP_USER_AGENT"];
+		$token = implode("/", array_keys($this -> migrations_list)).Http::getIpAddress().Http::getUserAgent();
 		
-		return md5($token);
+		return Service::fastHash($token);
 	}
 	
 	public function runMigrations(string $key)

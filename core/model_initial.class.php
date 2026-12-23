@@ -278,7 +278,10 @@ abstract class ModelInitial
 				$where[] = $field." ".($condition_in ? "IN" : "NOT IN")."(".$value.")";
 			}
 			else if($key == "limit->")
-				$limit = " LIMIT ".trim(str_replace("LIMIT", "", str_replace("'", "", $value)));
+			{
+				$value = explode(',', str_replace(['LIMIT', "'", ' '], '', $value));
+				$limit = ' LIMIT '.intval($value[0]).(isset($value[1]) ? ','.intval($value[1]) : '');
+			}
 			else if(strpos($key, "!=") !== false || strpos($key, ">") !== false || strpos($key, "<") !== false)
 			{
 				$condition = preg_replace("/.*(!=|>=?|<=?)$/", "$1", $key);

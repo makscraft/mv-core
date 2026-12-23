@@ -6,15 +6,18 @@ class SqliteAdapter extends DbAdapter
 {
 	public function runPDO()
 	{
-		$file = self :: $registry -> getSetting("IncludePath")."userfiles/database/sqlite/";
-		$file .= self :: $registry -> getSetting("DbFile");
+		$file = Registry::get('IncludePath').'userfiles/database/sqlite/';
+		$file .= Registry::get('DbFile');
 		
 		if(file_exists($file))
-			$pdo = new PDO("sqlite:".$file);
-		else 
-			Debug :: displayError("SQLite database file ~/userfiles/database/sqlite/".self :: $registry -> getSetting("DbFile")." not found.");
+			$pdo = new PDO('sqlite:'.$file);
+		else
+		{
+			Debug::displayError('SQLite database file ~/userfiles/database/sqlite/'.Registry::get('DbFile').' not found.');
+			return;
+		}
 
-		if(!function_exists("great_fix_of_utf8_sqlite"))
+		if(!function_exists('great_fix_of_utf8_sqlite'))
 		{
 			function great_fix_of_utf8_sqlite($mask, $value) //Fix utf-8 case bug when using LIKE
 			{
@@ -23,19 +26,25 @@ class SqliteAdapter extends DbAdapter
 				
 			    return preg_match($mask, strval($value));
 			}
-		}		
+		}
 	
-		$pdo -> sqliteCreateFunction("like", "great_fix_of_utf8_sqlite", 2);
+		if(method_exists($pdo, 'createFunction'))
+			$pdo -> createFunction('like', 'great_fix_of_utf8_sqlite', 2);
+		else
+			$pdo -> sqliteCreateFunction('like', 'great_fix_of_utf8_sqlite', 2);
 		
-		if(!function_exists("my_sqlite_regexp"))
+		if(!function_exists('my_sqlite_regexp'))
 		{
 			function my_sqlite_regexp($regexp, $value)
 			{
-    			return (int) preg_match("/".$regexp."/", $value);
+    			return (int) preg_match('/'.$regexp.'/', $value);
 			}
 		}
 		
-		$pdo -> sqliteCreateFunction("regexp", "my_sqlite_regexp", 2);
+		if(method_exists($pdo, 'createFunction'))
+			$pdo -> createFunction('regexp', 'my_sqlite_regexp', 2);
+		else
+			$pdo -> sqliteCreateFunction('regexp', 'my_sqlite_regexp', 2);
 		
 		return $pdo;
 	}
@@ -65,7 +74,7 @@ class SqliteAdapter extends DbAdapter
 
 	public function clearTable($table)
 	{
-		$db = Database :: instance();
+		$db = Database::instance();
 
 		$db -> query("DELETE FROM `".$table."`");
 		$db -> query("DELETE FROM `sqlite_sequence` WHERE `name`='".$table."'");
@@ -94,14 +103,14 @@ class SqliteAdapter extends DbAdapter
 	
 	public function ifTableExists($table)
 	{
-		$names = Database :: instance() -> getColumn("SELECT `name` FROM `sqlite_master` WHERE `type`='table'");
+		$names = Database::instance() -> getColumn("SELECT `name` FROM `sqlite_master` WHERE `type`='table'");
 		
 		return in_array($table, $names);
 	}
 	
 	public function ifTableColumnExists($table, $column)
 	{
-		$data = Database :: instance() -> getAll("PRAGMA table_info(`".$table."`)");
+		$data = Database::instance() -> getAll("PRAGMA table_info(`".$table."`)");
 		
 		foreach($data as $row)
 			if(isset($row["name"]) && $row["name"] == $column)
@@ -112,7 +121,7 @@ class SqliteAdapter extends DbAdapter
 	
 	public function ifTableIndexExists($table, $index_name)
 	{
-		$indexes = Database :: instance() -> getAll("SELECT `name` FROM `sqlite_master` 
+		$indexes = Database::instance() -> getAll("SELECT `name` FROM `sqlite_master` 
 													 WHERE `type`='index' AND `tbl_name`='".$table."'");
 		
 		$index_name = $table."_".$index_name;
@@ -200,11 +209,11 @@ class SqliteAdapter extends DbAdapter
 		$column = $related_model -> getNameOfForeignKeyField(get_class($model));
 		$table = $related_model -> getTable();
 		
-		$table_exists = Database :: $adapter -> ifTableExists($table);
+		$table_exists = Database::$adapter -> ifTableExists($table);
 		$index_exists = false;
 		
 		if($table_exists)
-			$index_exists = Database :: $adapter -> ifTableIndexExists($table, $column);
+			$index_exists = Database::$adapter -> ifTableIndexExists($table, $column);
 			
 		if(!$table_exists || ($table_exists && !$index_exists))
 		{

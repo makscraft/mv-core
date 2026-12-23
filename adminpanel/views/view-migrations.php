@@ -1,14 +1,16 @@
 <?php
-I18n::setRegion('en');
-$back_path = Registry::get('AdminPanelPath');
-$path = $back_path.'?view=migrations';
-$errors = false;
-
-if($admin_panel -> user -> getId() != 1)
+if($admin_panel -> user -> getId() !== 1)
 {
 	$interal_error_text = I18n::locale('error-no-rights');
-	include Registry::get('IncludeAdminPath')."controls/internal-error.php";
+	include Registry::get('IncludeAdminPath').'controls/internal-error.php';
+
+	return;
 }
+
+I18n::setRegion('en');
+$back_path = Registry::get('AdminPanelPath').'?view=user-settings';
+$path = Registry::get('AdminPanelPath').'?view=migrations';
+$errors = false;
 
 $migrations = new Migrations();
 $migrations -> scanModels();
@@ -17,9 +19,9 @@ $number = $migrations -> getMigrationsQuantity();
 if(Http::fromPost('migrations') && Http::fromPost('migrations_csrf_token'))
 {
 	if(Http::fromPost('migrations_csrf_token') != $migrations -> createAllMigrationsToken())
-		$errors = I18n::locale("error-wrong-token");
+		$errors = I18n::locale('error-wrong-token');
 	
-	if(Http::fromPost('migrations') != "all")
+	if(Http::fromPost('migrations') != 'all')
 		$key = $migrations -> checkMigrationKeyToken(Http::fromPost('migrations'));
 	else
 		$key = "all";
@@ -64,7 +66,7 @@ include Registry::get('IncludeAdminPath').'includes/header.php';
 		<?php $css = $number ? "dark" : "light"; ?>
 		<div class="migrations-bottom">
 			<?php if($number): ?>
-			<input class="button-light run-all-migrations" type="button" id="submit-button" value="Run all migrations" />
+				<input class="button-light run-all-migrations" type="button" id="submit-button" value="Run all migrations" />
 			<?php endif; ?>
 			<input class="button-<?php echo $css; ?> button-back" type="button" onclick="location.href='<?php echo $back_path; ?>'" value="Cancel" />
 		</div>

@@ -6,18 +6,19 @@ class MysqlAdapter extends DbAdapter
 {
 	public function runPDO()
 	{
-		$host = self :: $registry -> getSetting("DbHost");
-		$user = self :: $registry -> getSetting("DbUser");
-		$password = self :: $registry -> getSetting("DbPassword");
-		$database = self :: $registry -> getSetting("DbName");
+		$host = self::$registry -> getSetting('DbHost');
+		$user = self::$registry -> getSetting('DbUser');
+		$password = self::$registry -> getSetting('DbPassword');
+		$database = self::$registry -> getSetting('DbName');
 
 		if(PHP_OS_FAMILY === 'Darwin' && $host === 'localhost')
 			$host = '127.0.0.1';
 		
-		$pdo = new PDO("mysql:host=".$host.";dbname=".$database, $user, $password, 
-						[PDO :: MYSQL_ATTR_INIT_COMMAND => "SET NAMES \"UTF8\""]);
-								            
-		$pdo -> setAttribute(PDO :: MYSQL_ATTR_USE_BUFFERED_QUERY, true);
+		$command = defined('\Pdo\Mysql::ATTR_INIT_COMMAND') ? \Pdo\Mysql::ATTR_INIT_COMMAND : \PDO::MYSQL_ATTR_INIT_COMMAND;
+		$pdo = new PDO('mysql:host='.$host.';dbname='.$database, $user, $password, [$command => "SET NAMES 'utf8mb4'"]);
+
+		$query = defined('\Pdo\Mysql::ATTR_USE_BUFFERED_QUERY') ? \Pdo\Mysql::ATTR_USE_BUFFERED_QUERY : \PDO::MYSQL_ATTR_USE_BUFFERED_QUERY;
+		$pdo -> setAttribute($query, true);
 
 		return $pdo;
 	}
@@ -47,7 +48,7 @@ class MysqlAdapter extends DbAdapter
 
 	public function clearTable($table)
 	{
-		Database :: instance() -> query("TRUNCATE `".$table."`");
+		Database::instance() -> query("TRUNCATE `".$table."`");
 	}
 	
 	//Migrations methods
@@ -59,48 +60,48 @@ class MysqlAdapter extends DbAdapter
 		
 		$varchar_types = ['char','url','redirect','email','phone','password','image','file','group'];
 		
-		if($type == "bool")
-			$result = "tinyint(1)";
-		else if($type == "int" || $type == "order" || $type == "parent")
-			$result = "int(11)";
-		else if($type == "float")
+		if($type == 'bool')
+			$result = 'tinyint(1)';
+		else if($type == 'int' || $type == 'order' || $type == 'parent')
+			$result = 'int(11)';
+		else if($type == 'float')
 		{
-			if($decimal = $element -> getProperty("decimal"))
-				$result = "decimal(".$decimal.")";
+			if($decimal = $element -> getProperty('decimal'))
+				$result = 'decimal('.$decimal.')';
 			else
-				$result = "float";
+				$result = 'float';
 		}
-		else if($type == "date")
-			$result = "date";
-		else if($type == "date_time")
-			$result = "datetime";
-		else if($type == "text" || $type == "multi_images")
-			$result = "longtext";
+		else if($type == 'date')
+			$result = 'date';
+		else if($type == 'date_time')
+			$result = 'datetime';
+		else if($type == 'text' || $type == 'multi_images')
+			$result = 'longtext';
 		else if(in_array($type, $varchar_types))
-			$result = "varchar(250)";
-		else if($type == "enum")
-			$result = $element -> getProperty("foreign_key") ? "int(11)" : "varchar(100)";
+			$result = 'varchar(250)';
+		else if($type == 'enum')
+			$result = $element -> getProperty('foreign_key') ? 'int(11)' : 'varchar(100)';
 									
 		return $result;
 	}
 	
 	public function ifTableExists($table)
 	{
-		$names = Database :: instance() -> getColumn("SHOW TABLES");
+		$names = Database::instance() -> getColumn('SHOW TABLES');
 		
 		return in_array($table, $names);
 	}
 	
 	public function ifTableColumnExists($table, $column)
 	{
-		$data = Database :: instance() -> getAll("SHOW COLUMNS FROM `".$table."` WHERE `Field`='".$column."'");
+		$data = Database::instance() -> getAll("SHOW COLUMNS FROM `".$table."` WHERE `Field`='".$column."'");
 		
 		return (count($data) == 1 && isset($data[0])) ? true : false;
 	}
 	
 	public function ifTableIndexExists($table, $index_name, $columns = 1)
 	{
-		$indexes = Database :: instance() -> getAll("SHOW INDEX FROM `".$table."` WHERE `Key_name`='".$index_name."'");
+		$indexes = Database::instance() -> getAll("SHOW INDEX FROM `".$table."` WHERE `Key_name`='".$index_name."'");
 		
 		return (count($indexes) == $columns && isset($indexes[0])) ? true : false;
 	}
@@ -190,11 +191,11 @@ class MysqlAdapter extends DbAdapter
 		$column = $related_model -> getNameOfForeignKeyField(get_class($model));
 		$table = $related_model -> getTable();
 		
-		$table_exists = Database :: $adapter -> ifTableExists($table);
+		$table_exists = Database::$adapter -> ifTableExists($table);
 		$index_exists = false;
 		
 		if($table_exists)
-			$index_exists = Database :: $adapter -> ifTableIndexExists($table, $column);
+			$index_exists = Database::$adapter -> ifTableIndexExists($table, $column);
 		
 		if(!$table_exists || ($table_exists && !$index_exists))
 		{

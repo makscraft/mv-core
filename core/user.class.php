@@ -111,8 +111,8 @@ class User
  		
  		if($password)
  		{
- 			$password = (Registry::getInitialVersion() >= 2.2) ? $password : md5($password);
- 			$auth['password'] = md5($password);
+ 			$password = Registry::getInitialVersion() >= 2.2 ? $password : md5($password);
+ 			$auth['password'] = Service::fastHash($password);
  		}
 
 		 Session::set('user', $auth);
@@ -120,7 +120,7 @@ class User
  	
  	public function saveSettings(array $settings)
  	{
- 		$settings = base64_encode(json_encode($settings));
+ 		$settings = Service::encodeBase64(json_encode($settings));
  		
  		$this -> db -> query("UPDATE `".self::TABLE."` 
  							  SET `settings`=".$this -> db -> secure($settings)." 
@@ -133,7 +133,7 @@ class User
  										FROM `".self::TABLE."`  
  										WHERE `id`='".$this -> id."'");
  		
-		return json_decode(base64_decode(strval($data)), true);
+		return json_decode(Service::decodeBase64(strval($data)), true);
  	}
  	
  	public function updateSetting(string $key, mixed $value)
@@ -248,7 +248,7 @@ class User
 				
 				if(Http::fromPost('admin_panel_skin') == $folder)
 					$selected = ' selected="selected"';
-				else if(empty($_POST) && isset($settings['user-skin']) && $settings['user-skin'] == $folder)
+				else if(Http::isGetRequest() && isset($settings['user-skin']) && $settings['user-skin'] === $folder)
 					$selected = ' selected="selected"';
 				
 				$html .= "<option".$selected." value=\"".$folder."\">".$folder."</option>\n";

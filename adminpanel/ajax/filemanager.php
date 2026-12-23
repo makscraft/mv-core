@@ -3,8 +3,8 @@ Http::isAjaxRequest('post', true);
 $filemanager = new Filemanager();
 $filemanager -> setUser($admin_panel -> user);
 
-if(isset($_POST['number_files']) && intval($_POST['number_files']))
+if($number = Http::fromPost('number_files', 0))
 {
-	$text = I18n::locale('number-files', ['number' => intval($_POST['number_files']), 'files' => '*number']);
+	$text = I18n::locale('number-files', ['number' => intval($number), 'files' => '*number']);
 	Http::responseText($text);
 }

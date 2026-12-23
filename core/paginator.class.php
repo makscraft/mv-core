@@ -60,8 +60,8 @@ class Paginator
 		$this -> limit = intval($limit);
 		$this -> intervals = (int) ceil($this -> total / $this -> limit);
 
-		if(!empty($_GET) && isset($_GET['page'])) //If we have current page number in GET we take it
-			$this -> definePage(intval($_GET['page'])); //and determine the current elements to show on the page
+		if($page = Http::fromGet('page')) //If we have current page number in GET we take it
+			$this -> definePage(intval($page)); //and determine the current elements to show on the page
 
 		return $this;
 	}

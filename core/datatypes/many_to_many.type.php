@@ -338,7 +338,7 @@ class ManyToManyModelElement extends ModelElement
 			return $this;
 		
 		foreach($this -> all_ids_and_names as $key => $value)
-			if(isset($_POST[$this -> name."-".$key]) && $_POST[$this -> name."-".$key] == $key)
+			if(Http::fromPost($this -> name.'-'.$key) === $key)
 				$this -> selected_ids[] = $key;
 				
 		return $this;

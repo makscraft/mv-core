@@ -462,7 +462,7 @@ class I18n
 	 */
 	static public function convertFileSize(int $size)
 	{
-		$sizes = ['Bytes', 'KB', 'MB', 'GB', 'TB', 'PB', 'EB', 'ZB', 'YB'];
+		$sizes = ['Bytes', 'Kb', 'Mb', 'Gb', 'Tb', 'Pb', 'Eb', 'Zb', 'Yb'];
 
 		if($size === 0)
 			return 0;
@@ -497,18 +497,18 @@ class I18n
 	 */
 	static public function translitUrl(string $string)
 	{
-		$url = mb_strtolower($string, "utf-8");
+		$url = mb_strtolower($string, 'utf-8');
 		
 		if(self::$translit_rules && count(self::$translit_rules))
 			$url = strtr($url, self::$translit_rules);
 		else
-			$url = str_replace(" ", "-", $url);
+			$url = str_replace(' ', '-', $url);
 		
 		$url = htmlspecialchars_decode($url, ENT_QUOTES);
-		$url = str_replace("_", "-", $url);
-		$url = preg_replace("/[^a-z0-9-]+/ui", "", $url);		
-		$url = preg_replace("/-+/", "-", $url);
-		$url = preg_replace("/^-?(.*[^-]+)-?$/", "$1", $url);
+		$url = str_replace('_', '-', $url);
+		$url = preg_replace('/[^a-z0-9-]+/ui', '', $url);		
+		$url = preg_replace('/-+/', '-', $url);
+		$url = preg_replace('/^-?(.*[^-]+)-?$/', '$1', $url);
 			 
 		return ($url == '-') ? '' : $url;		
 	}
@@ -588,7 +588,7 @@ class I18n
 		$code = substr(Registry::get('SecretCode'), 5, 5).Debug::browser();
 		$code .= Registry::get('DomainName').Registry::get('AdminFolder');
 
-		return 'region_'.substr(md5($code), 0, 8);
+		return 'region_'.Service::fastHash($code, true);
 	}
 	
 	/**

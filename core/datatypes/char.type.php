@@ -54,10 +54,10 @@ class CharModelElement extends ModelElement
 			$arguments = func_get_args();
 			
 			//Class of model to check the unique value
-			$class_name = (isset($arguments[0]) && $arguments[0]) ? $arguments[0] : '';
+			$class_name = isset($arguments[0]) && $arguments[0] ? $arguments[0] : '';
 			
 			//If id was passed (update action) we should know it
-			$id = (isset($arguments[1]) && $arguments[1]) ? intval($arguments[1]) : null;
+			$id = isset($arguments[1]) && $arguments[1] ? intval($arguments[1]) : null;
 			
 			if($class_name)
 				if($this -> checkUniqueValue($class_name, $id)) //If the value is not unique
@@ -106,12 +106,7 @@ class CharModelElement extends ModelElement
 			
 		return (bool) $object -> db -> getCell($query);
 	}
-	
-	protected function setCaptchaSource(string $source)
-	{
-		$this -> captcha = Registry::get('MainPath').$source;
-	}
-	
+		
 	public function setRule(mixed $rule)
 	{
 		if(!is_array($rule) || !isset($rule[0]) || !in_array($rule[0], $this -> allowed_rules))

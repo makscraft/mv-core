@@ -26,12 +26,7 @@ if(Http::fromGet('logout') === Login::getLogoutToken())
    $login -> logoutUser() -> cancelRemember();
    
 	set_time_limit(300);
-	Filemanager::deleteOldFiles($registry -> getSetting('FilesPath').'tmp/');
-	Filemanager::deleteOldFiles($registry -> getSetting('FilesPath').'tmp/admin/');
-	Filemanager::deleteOldFiles($registry -> getSetting('FilesPath').'tmp/admin_multi/');
-	Filemanager::deleteOldFiles($registry -> getSetting('FilesPath').'tmp/admin_record/');
-	Filemanager::deleteOldFiles($registry -> getSetting('FilesPath').'tmp/redactor/');
-	Filemanager::deleteOldFiles($registry -> getSetting('FilesPath').'tmp/filemanager/');
+   Filemanager::cleanTemporaryFiles(['admin', 'admin_multi', 'admin_record', 'redactor', 'filemanager', 'uploads']);
 	Filemanager::makeModelsFilesCleanUp();
 
    $login -> reload('login/');

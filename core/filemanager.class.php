@@ -126,7 +126,7 @@ class Filemanager
 			return null;
 
 		$data = Session::get('file_manager');
-		$key = md5(realpath($directory));
+		$key = Service::fastHash(realpath($directory));
 
 		if(isset($data['cache'][$key]) && time() <= $data['cache'][$key]['until'])
 			return $data['cache'][$key];
@@ -292,7 +292,7 @@ class Filemanager
 	public function display(array $files): string
 	{
 		clearstatcache();
-		self::cleanTmpFiles();
+		self::cleanTemporaryFiles(['filemanager'], 600);
 
 		$html = '';
 		$images_types = Registry::get('AllowedImages');
@@ -314,7 +314,12 @@ class Filemanager
 			$params = '-';
 			$disable = false;
 			$href = Service::removeDocumentRoot($file);
-			$identity = ['type' => '', 'path' => $file, 'token' => md5(filemtime($file).$file.$secret)];
+			
+			$identity = [
+				'type' => '',
+				'path' => $file,
+				'token' => Service::fastHash(filemtime($file).$file.$secret)
+			];
 
 			if(is_dir($file) && $file !== '..')
 			{
@@ -345,7 +350,7 @@ class Filemanager
 						}
 						else if(filesize($file) <= $img_max_weight)
 						{
-							$tmp_file = $tmp.'/'.md5($file).'.'.$extension;
+							$tmp_file = $tmp.'/'.Service::fastHash($file).'.'.$extension;
 							copy($file, $tmp_file);
 							$thumb = $imager -> compress($tmp_file, 'filemanager', 60, 60);
 							unlink($tmp_file);
@@ -407,8 +412,9 @@ class Filemanager
 					$identity = '';
 				}
 
-				$html .= "<td class=\"operations\"><a class=\"single-action action-delete ".$type.$css."\"";
-				$html .= " data=\"".$identity."\"></a></td>\n";
+				$html .= "<td class=\"operations\"><div class=\"actions\">";
+				$html .= "<a class=\"single-action action-delete ".$type.$css."\"";
+				$html .= " data=\"".$identity."\"></a></div></td>\n";
 			}
 			else
 				$html .= "<td></td>\n";
@@ -432,10 +438,14 @@ class Filemanager
 		$folder = Service::removeFileRoot($this -> path);
 		$folder = preg_replace('/^\/?userfiles\/?/', '', $folder);
 		$object = new FileModelElement('File', 'file', $name, ['files_folder' => $folder]);
-		$object -> setValue($_FILES[$name] ?? []);
-		$result = ['success' => false, 'message' => ''];
 
-		if(is_null($object -> getValue()) || !is_file($object -> getValue()))
+		if(null !== $file = Http::getSingleUploadedFile($name))
+			$object -> setUploadedFileData($file) -> validate() -> moveUploadedFileIntoTmpDirectory();
+
+		$result = ['success' => false, 'message' => ''];
+		$uploaded = $object -> getValue();
+
+		if(is_null($uploaded) || !is_file($uploaded))
 		{
 			if($object -> getError())
 				$result['message'] = Model::processErrorText(['File', $object -> getError()], $object);
@@ -443,13 +453,15 @@ class Filemanager
 			return $result;
 		}
 
-		if(file_exists($this -> path.'/'.$object -> getProperty('file_name')))
+		$file_name = preg_replace('/^(.+)\-\w{32}\-\w{5}(\.\w+)$/', '$1$2', basename($uploaded));
+
+		if(file_exists($this -> path.'/'.$file_name))
 		{
 			$result['message'] = I18n::locale('file-exists');
 			return $result;
 		}
 
-		if($object -> copyFile())
+		if('' !== $object -> saveUploadedFile(Filemanager::class))
 		{
 			$result = [
 				'success' => true,
@@ -511,7 +523,7 @@ class Filemanager
 			return $result;
 
 		$in_path = $this -> path.'/'.basename($target['path']);
-		$token = md5(filemtime($target['path']).$target['path'].Registry::get('SecretCode'));
+		$token = Service::fastHash(filemtime($target['path']).$target['path'].Registry::get('SecretCode'));
 
 		if(!file_exists($target['path']) || $target['token'] !== $token || $in_path !== $target['path'])
 			return $result;
@@ -535,21 +547,23 @@ class Filemanager
 	/**
 	 * Deletes folder in current directory.
 	 */
-	static public function deleteFolder(string $path)
+	static public function deleteFolder(string $path): bool
 	{
-		if(is_dir($path))
-			@rmdir($path);
-
-		return !is_dir($path);
+		return self::removeFileOrDirectory($path);
 	}
 
 	/**
 	 * Deletes the one file in current directory.	
 	 */
-	static public function deleteFile(string $path)
+	static public function deleteFile(string $path): bool
 	{
-		if(is_file($path))
-			@unlink($path);
+        if($path === '.' || strpos($path, '..') !== false || !is_file($path))
+            return false;
+
+		if(!is_writable($path) || !is_writable(dirname($path)))
+			return false;
+		
+		@unlink($path);
 
 		return !is_file($path);
 	}
@@ -559,23 +573,21 @@ class Filemanager
 	/**
 	 * Removes filemeneger temporary files form certain directories.
 	 */
-	public function cleanTmpFiles()
+	static public function cleanTemporaryFiles(array $subfolders = [], int $keep_time = 3600)
 	{
 		$tmp_folder = Registry::get('FilesPath').'tmp/';
-		$descriptor = $this -> openDirectory($tmp_folder);		
+		$folders = [$tmp_folder];
 
-		while(false !== ($file = readdir($descriptor)))
-			if(is_file($tmp_folder.$file) && !preg_match('/^\.[^\.]+/', $file))
-				if(time() - filemtime($tmp_folder.$file) > 3600)
-					@unlink($tmp_folder.$file);
+		foreach($subfolders as $subfolder)
+			if(is_dir($tmp_folder.$subfolder))
+				$folders[] = $tmp_folder.$subfolder.'/';
 		
-		$tmp_folder .= 'filemanager/';
-		$descriptor = $this -> openDirectory($tmp_folder);
-		
-		while(false !== ($file = readdir($descriptor)))
-			if(is_file($tmp_folder.$file) && !preg_match('/^\.[^\.]+/', $file))
-				if(time() - filemtime($tmp_folder.$file) > 60)
-					@unlink($tmp_folder.$file);
+		foreach($folders as $folder)
+			if($descriptor = opendir($folder))
+				while(false !== $file = readdir($descriptor))
+					if(is_file($folder.$file) && !preg_match('/^\./', $file))
+						if(time() - filemtime($folder.$file) > $keep_time)
+							self::deleteFile($folder.$file);
 	}
 
 	/**
@@ -643,7 +655,7 @@ class Filemanager
 				$real_name = str_replace($folder.'_', '', $file); //Takes real name of file
 
 				if(!in_array($real_name, $parents)) //If the temp copy not related to any initial file we delete it
-					@unlink($sub_dir.$file);
+					self::removeFileOrDirectory($sub_dir.$file);
 			}			
 		    
 			closedir($dir);
@@ -672,25 +684,6 @@ class Filemanager
 
 		if(self::$cleanup_count != "stop")
 			Registry::setDatabaseSetting("admin_cleanup_step", 0);
-	}
-	
-	static public function deleteOldFiles(string $path)
-	{
-		if(!is_dir($path))
-			return;
-
-		clearstatcache();
-		$dir = opendir($path);
-		
-		if($dir)
-			while(false !== ($file = readdir($dir)))
-			{
-				if($file == '.' || $file == '..' || preg_match('/^\./', $file))
-					continue;
-					
-				if(is_file($path.$file) && (time() - filemtime($path.$file)) >= 10800)
-					@unlink($path.$file);
-			}
 	}
 
 	static public function deleteResizedCopiesOfOneImage(string $image_path)
@@ -847,7 +840,7 @@ class Filemanager
 			chmod($temp_file, 0664);
 
 			if(strtoupper(substr(PHP_OS, 0, 3)) === 'WIN' && file_exists($file_path))
-				@unlink($file_path);
+				self::removeFileOrDirectory($file_path);
 
 			if(@rename($temp_file, $file_path))
         		return true;
@@ -867,7 +860,7 @@ class Filemanager
      */
     static public function removeDirectory(string $directory): bool
     {
-        if(!is_dir($directory) || $directory == '/' || strpos($directory, '..') !== false)
+        if(!is_dir($directory) || $directory === '/' || strpos($directory, '..') !== false)
             return false;
 
 		$objects = scandir($directory);
@@ -899,11 +892,7 @@ class Filemanager
         $root = realpath($directory).DIRECTORY_SEPARATOR;
 
         foreach(scandir($root) as $file)
-            if($file !== '.' && $file !== '..')
-                if(is_file($root.$file))
-                    unlink($root.$file);
-                else
-                    self::removeDirectory($root.$file);
+			self::removeFileOrDirectory($file);
 
         return count(scandir($root)) === 2;
     }
@@ -913,7 +902,7 @@ class Filemanager
      */
     static public function copyDirectory(string $from, string $to)
     {
-        if($from == '/' || strpos($from, '..') !== false || strpos($to, '..') !== false)
+        if($from === '/' || strpos($from, '..') !== false || strpos($to, '..') !== false)
             return;
 
         self::createDirectory($to);
@@ -930,8 +919,44 @@ class Filemanager
                 if(is_dir($one_from))
                     self::copyDirectory($one_from, $one_to);
                 else
-                    copy($one_from, $one_to);
+				{
+					copy($one_from, $one_to);
+					chmod($one_to, 0664);
+				}
             }
         }
-    }	
+    }
+
+	/**
+     * Copies the given file or directory (recursively).
+     */
+    static public function copyFileOrDirectory(string $from, string $to)
+    {
+        if(is_file($from))
+		{
+            copy($from, $to);
+			chmod($to, 0664);
+		}
+        else if(is_dir($from))
+			self::copyDirectory($from, $to);
+	}
+
+	/**
+	 * Removes given file or directory recursively.
+	 */
+	static public function removeFileOrDirectory(string $path): bool
+	{
+        if($path === '/' || $path === '.' || strpos($path, '..') !== false || !file_exists($path))
+            return false;
+
+		if(!is_writable($path) || !is_writable(dirname($path)))
+			return false;
+		
+		if(is_file($path))
+			return unlink($path);
+		else if(is_dir($path))
+			return self::removeDirectory($path);
+		
+		return false;
+	}
 }

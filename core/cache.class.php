@@ -312,7 +312,7 @@ class Cache
 		Filemanager::saveContentIntoFile($file_path, $content);
 
 		if(PHP_OS_FAMILY === 'Darwin')
-			chmod($file, 0777);
+			chmod($file_path, 0777);
 	}
 
 	static public function emptyCacheDirectory()

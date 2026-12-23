@@ -29,7 +29,7 @@ var dialogs = {
 		{
 			//Text of message from language file
 			$("#message-confirm-delete div.message").html(this.prepareMessage(message, {name: name}));			
-			$("#message-confirm-delete div.message").removeClass("update").removeClass("restore").removeClass("delete");
+			$("#message-confirm-delete div.message").removeClass("update restore delete");
 			
 			var css_class = "update"; //Icon to show in message
 			
@@ -51,7 +51,7 @@ var dialogs = {
 		showRenameMessage: function(message, form, name)
 		{
 			$("#message-confirm-delete div.message").html(this.prepareMessage(message, {name: name}));			
-			$("#message-confirm-delete div.message").removeClass("restore").removeClass("delete").addClass("update");
+			$("#message-confirm-delete div.message").removeClass("restore delete update");
 			$("#message-confirm-delete #butt-ok").attr("name", "form->" + form);  				
 	    	$("#message-confirm-delete").overlay(MVobject.paramsForDialogs).load();			
 		},
@@ -217,7 +217,7 @@ var dialogs = {
 					//Sets action to do if OK pressed
 					$("#message-confirm-delete #butt-ok").attr("name", "form->#model-table-form");
 					
-					let css_class = (multi_action == 'delete') ? 'delete' : 'update'; 
+					let css_class = multi_action == 'delete' ? 'delete' : (multi_action == 'restore' ? 'restore' : 'update');
 					$("#message-confirm-delete div.message").removeClass("update restore delete").addClass(css_class);
 					
 					let form_action = MVobject.adminPanelPath + "?" + MVobject.urlParams + "&action=index";
@@ -261,11 +261,9 @@ var dialogs = {
 			}
 		},
 		
-		commentImage: function(id)
+		commentImage: function(data)
 		{
-			let file = id.split("/");
-			file = file[file.length - 1];			
-			
+			let file = data.split('/').pop();			
 			let text = $.trim($("#image-comment-text").val().replace(/\*|\n|\t|\r/g, ''));
 			let image = $("div.uploaded-images img[src$='" + file + "']");
 			

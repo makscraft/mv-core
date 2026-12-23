@@ -78,7 +78,7 @@ class AdminPanel
     {
         $view = '';
 
-        if(empty($_GET) || $_SERVER['QUERY_STRING'] === 'attempt=1')
+        if(empty($_GET) || Http::fromServer('QUERY_STRING') === 'attempt=1')
         {
             $view = 'view-index.php';
             $this -> view = 'index';
@@ -91,10 +91,14 @@ class AdminPanel
         }        
         else if($service = Http::fromGet('service', ''))
         {
-            $service = trim(str_replace(['..', '/', '\\'], '', $service));
-            $this -> view = $service;
-            $view = 'service/view-'.$service.'.php';
+            $this -> view = trim(preg_replace('/[^[a-z]\-]/', '', $service));
+            $view = 'service/view-'.$this -> view.'.php';
         }
+        else if($system = Http::fromGet('system', ''))
+        {
+            $this -> view = trim(preg_replace('/[^[a-z]\-]/', '', $system));
+            $view = 'system/view-'.$this -> view.'.php';
+        }        
         else if($model = Http::fromGet('model', ''))
         {
             $action = Http::fromGet('action', '');
@@ -141,7 +145,7 @@ class AdminPanel
      */
     public function createCSRFToken(): string
 	{
-		$token = $_SERVER['REMOTE_ADDR'].$_SERVER['HTTP_USER_AGENT'];
+		$token = Http::getIpAddress().Http::getUserAgent();
 		$token .= $this -> user -> getField('login').$this -> user -> getField('password');
         $token .= Registry::get('SecretCode');
 		
@@ -176,12 +180,12 @@ class AdminPanel
         return true;
     }
 
-    public function getUserSessionSetting(string $key)
+    public function getUserSessionSetting(string $key, mixed $default = null): mixed
     {
         Session::start('admin_panel');
         $settings = Session::get('settings');
 
-        return array_key_exists($key, $settings) ? $settings[$key] : null;
+        return array_key_exists($key, $settings) ? $settings[$key] : $default;
     }
 
     public function updateUserSessionSetting(string $key, mixed $value)
@@ -286,6 +290,9 @@ class AdminPanel
             return;
 
 		$message = [];
+
+        if(true !== $warning = Registry::get('SecurityPhpVersion'))
+            $message[] = $warning;
 		
 		if(!Router::isLocalHost() && Registry::onDevelopment())
 			$message[] = I18n::locale('warning-development-mode');
@@ -336,7 +343,7 @@ class AdminPanel
         if(!is_array($row) || (!$row['active'] && $row['id'] != 1))
             return false;
 
-        if(md5($row['password']) != $auth['password'])
+        if(Service::fastHash($row['password']) != $auth['password'])
             return false;
         
         return $row['id'];

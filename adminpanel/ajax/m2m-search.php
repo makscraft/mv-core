@@ -2,19 +2,20 @@
 Http::isAjaxRequest('post', true);
 $model = Http::fromPost('model');
 
-if(Registry::checkModel($model) && isset($_POST['field'], $_POST['query']))
+if(Registry::checkModel($model) && Http::requestHas('field', 'query'))
 {
 	$model = new $model();
 	$model -> loadRelatedData();
-	$object = $model -> getElement($_POST['field']);
+	$object = $model -> getElement(Http::fromPost('field'));
 
-	$ids = (isset($_POST['ids']) && $_POST['ids']) ? explode(',', $_POST['ids']) : false;
-	$self_id = (isset($_POST['self_id']) && $_POST['self_id']) ? intval($_POST['self_id']) : false;
-	$request = htmlspecialchars(trim($_POST['query']), ENT_QUOTES);
+	$ids_data = explode(',', Http::fromPost('ids', ''));
+	$self_id = Http::fromPost('self_id', null);
+	$request = htmlspecialchars(Http::fromPost('query'), ENT_QUOTES);
+	$ids = [];
 	
-	if(is_array($ids) && count($ids))
-		foreach($ids as $key => $id)
-			$ids[$key] = intval($id);
+	foreach($ids_data as $id)
+		if(intval($id))
+			$ids[] = intval($id);
 	
 	if(is_object($object))
 		Http::responseHtml($object -> getOptionsForSearch($request, $ids, $self_id));

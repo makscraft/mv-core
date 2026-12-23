@@ -322,10 +322,10 @@ class Imager
       if(is_file($stamp) && $stamp_params)
       {
          $stamp = $this -> createImageFromSource($stamp_params["type"], $stamp);
-         $stamp_width = imagesx($stamp);
-         $stamp_height = imagesy($stamp);
-         $image_width = imagesx($image);
-         $image_height = imagesy($image);
+         $stamp_width = (int) imagesx($stamp);
+         $stamp_height = (int) imagesy($stamp);
+         $image_width = (int) imagesx($image);
+         $image_height = (int) imagesy($image);
                
          $position_x = ($image_width - $stamp_width) / 2;
          $position_y = ($image_height - $stamp_height) / 2;
@@ -340,7 +340,7 @@ class Imager
          else if(is_numeric($margin_top))
             $position_y = $margin_top;
                
-         imagecopy($image, $stamp, $position_x, $position_y, 0, 0, $stamp_width, $stamp_height);
+         imagecopy($image, $stamp, (int) $position_x, (int) $position_y, 0, 0, $stamp_width, $stamp_height);
       }
       
       $this -> saveNewImage($image_params["type"], $image, $file_name);

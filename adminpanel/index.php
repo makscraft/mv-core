@@ -13,8 +13,8 @@ if(!$user_id)
     {
         Session::start('admin_panel_login');
         
-        if($_SERVER['QUERY_STRING'])
-            Session::set('login-back-url', '?'.$_SERVER['QUERY_STRING']);
+        if('' !== $query = Http::fromServer('QUERY_STRING', ''))
+            Session::set('login-back-url', '?'.$query);
 
         Session::destroy('admin_panel');
         Http::redirect(Registry::get('AdminPanelPath').'login/');

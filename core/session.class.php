@@ -20,9 +20,31 @@ class Session
     private static ?array $container = null;
 
     /**
+     * 
+     */
+    private static array $lazy_containers = [];
+
+    /**
      * Disabled constructor.
      */
     private function __construct() {}
+
+	/**
+	 * Checks if PHP session is already started.
+	 * @return bool
+	 */
+	static public function isStarted(): bool
+	{
+		return session_status() === PHP_SESSION_ACTIVE;
+	}
+
+    /**
+     * Checks if session cookie has come with current http request.
+     */
+    static public function hasSessionCookie(): bool
+    {
+        return Http::getCookie(session_name(), '') !== '';
+    }
 
     /**
      * Starts the session for certain container.
@@ -49,14 +71,35 @@ class Session
         if(!array_key_exists($key, $_SESSION))
             $_SESSION[$key] = [
                 'key' => $key,
-                'ip_hash' => md5($_SERVER['REMOTE_ADDR']),
-                'browser_hash' => md5($_SERVER['HTTP_USER_AGENT'] ?? ''),
+                'ip_hash' => Service::fastHash(Http::getIpAddress()),
+                'browser_name' => Debug::browser(),
+                'browser_hash' => Service::fastHash(Http::getUserAgent()),
                 'start_time' => time(),
                 'data' => []            
             ];
 
         self::$current = $container;
         self::$container = $_SESSION[$key];
+    }
+
+    /**
+     * 
+     */
+    static public function lazyStart(string $container = 'front')
+    {
+        if($container === '')
+            return;
+        
+        if(!in_array($container, self::$lazy_containers))
+            self::$lazy_containers[] = $container;
+
+        if(self::hasSessionCookie())
+            self::start($container);
+        else
+        {
+            self::$current = $container;
+            self::$container = ['key' => null, 'data' => []];
+        }
     }
     
     /**
@@ -65,7 +108,7 @@ class Session
      */
     static private function generateKey(string $container): string
     {
-        return $container.'_'.md5($container.Registry::get('SecretCode').session_id());
+        return $container.'_'.Service::fastHash($container.Registry::get('SecretCode').session_id());
     }
     
     /**
@@ -73,7 +116,7 @@ class Session
      */
     private static function flush()
     {
-        if(self::$current)
+        if(self::$current && self::$container['key'])
             $_SESSION[self::$container['key']] = self::$container;
     }
 
@@ -142,6 +185,9 @@ class Session
     {
         if(self::$current === null)
             Debug::displayError('Session container is not started. You need to run Session::start() before.');
+
+        if(in_array(self::$current, self::$lazy_containers) && self::$container['key'] === null && !self::hasSessionCookie())
+            self::start(self::$current);
 
         self::$container['data'][$key] = $value;
         self::flush();
@@ -268,4 +314,21 @@ class Session
         if(isset($_SESSION[$container_key]['data'][$key]))
             unset($_SESSION[$container_key]['data'][$key]);
     }
+
+    /**
+     * Takes the value directly from $_SESSION global array.
+     */
+    static public function getValueDirectly(string $key, mixed $default = null): mixed
+    {
+        return isset($_SESSION, $_SESSION[$key]) ? trim($_SESSION[$key]) : $default;
+    }
+
+    /**
+     * Puts the value directly into $_SESSION global array.
+     */
+    static public function putValueDirectly(string $key, mixed $value)
+    {
+        if(isset($_SESSION))
+            $_SESSION[$key] = $value;
+    }    
 }

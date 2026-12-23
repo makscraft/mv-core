@@ -11,7 +11,8 @@ $regions_values = I18n::getRegionsOptions();
 $model -> addElement(['{language}', 'enum', 'region', ['values_list' => $regions_values]]);
 $model -> setValue('region', $region);
 
-$migrations_path = $registry -> getSetting('AdminPanelPath').'?view=migrations';
+$migrations_path = Registry::get('AdminPanelPath').'?view=migrations';
+$deployment_path = Registry::get('AdminPanelPath').'?system=deploy';
 
 if(Http::isPostRequest() && Http::fromGet('action') === 'update')
 {
@@ -72,10 +73,11 @@ $(document).ready(function()
                   <tr>
 	                  <td colspan="2" class="bottom-navigation">
 				         <?php if($admin_panel -> user -> getId() == 1): ?>
-				            <input class="button-light" type="button" onclick="location.href='<?php echo $migrations_path; ?>'" value="Migrations" />
+                            <a class="button-light" href="<?php echo $deployment_path; ?>">Deploy</a>
+                            <a class="button-light" href="<?php echo $migrations_path; ?>">Migrations</a>
 				         <?php endif; ?>
                          <input class="button-light" type="button" id="submit-button" value="<?php echo I18n::locale('save'); ?>" />
-                         <input class="button-dark" onclick="location.href='<?php echo $registry -> getSetting('AdminPanelPath'); ?>'" type="button" value="<?php echo I18n::locale('cancel'); ?>" />
+                         <input class="button-dark" onclick="location.href='<?php echo Registry::get('AdminPanelPath'); ?>'" type="button" value="<?php echo I18n::locale('cancel'); ?>" />
                          <input type="hidden" name="adminpanel_csrf_token" value="<?php echo $admin_panel -> createCSRFToken(); ?>" />
 	                  </td>
                   </tr>

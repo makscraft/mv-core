@@ -1,18 +1,19 @@
-
+/* Filemanager view */
 #filemanager-area{width: 100%;}
 #filemanager-path{margin-bottom: 25px;}
 #filemanager-path > span.slash{margin: 0 3px;}
 #filemanager-form{margin-bottom: 30px; border-bottom: 1px solid #918b8b;}
-#filemanager-form tr.back td.name{background-image: url('../images/icon-folder-up.svg');}
-#filemanager-form tr.folder td.name{background-image: url('../images/icon-folder.svg');}
+#filemanager-form tr.back td.name{background-image: url(../images/icon-folder-up.svg);}
+#filemanager-form tr.folder td.name{background-image: url(../images/icon-folder.svg);}
 #filemanager-form tr.disabled td.name{color: #999;}
 #filemanager-form tr td.name{padding-left: 30px; background-repeat: no-repeat; 
 background-position: left 5px center;}
 #filemanager-form tr td.params > div{display: flex; align-items: center; height: 60px;}
 #filemanager-form tr td.params a{display: inline-flex;}
 #filemanager-form tr td.params div:has(img) div{margin-left: 10px;}
-#filemanager-form tr td.params img{max-width: 60px;}
+#filemanager-form tr td.params img{max-width: 60px; border-radius: 2px;}
 #filemanager-form tr td.operations{max-width: 100px;}
+#filemanager-form tr td.operations div{justify-content: center;}
 #filemanager-form tr td.operations a.disabled{opacity: 0.3; cursor: default;}
 
 #filemanager-navigation{display: flex; justify-content: space-between; margin-bottom: 30px;}
@@ -25,3 +26,23 @@ padding: 5px 1%; border-radius: 4px; border: 1px solid #918b8b; width: 233px;}
 #filemanager-navigation section form .button-light{width: 110px; padding-left: 0; padding-right: 0;}
 #filemanager-navigation div.pagination{display: flex; flex-direction: column; align-items: flex-end;
 gap: 10px;}
+
+/* Deployment view */
+div.system-sections{display: flex; gap: 4%;}
+div.system-sections section{display: flex; flex-direction: column; gap: 14px; max-width: 48%; min-width: 600px;}
+div.system-sections section h3{font-size: 20px; font-weight: 600;}
+div.system-sections section .flash-message{margin: 0; padding: 15px 12px; width: auto !important;}
+div.system-sections section ul.info{display: flex; flex-direction: column; gap: 4px; padding: 16px; border-radius: 4px;
+font-size: 16px;}
+div.system-sections section ul.info > li{background: url(../images/arrow.svg) left 0 top 4px no-repeat; padding-left: 20px;
+background-size: 14px 14px;}
+div.system-sections section ul.info > li{font-weight: 500; font-size: 16px;}
+div.system-sections section ul.info ul{display: flex; flex-direction: column; gap: 2px; margin-top: 5px; margin-left: 16px;}
+
+ol.deploy-migrations{display: flex; flex-direction: column; gap: 10px; align-items: flex-start;}
+ol.deploy-migrations li{list-style: decimal; list-style-position: inside;}
+
+div.backups-list{display: flex; flex-direction: column; gap: 14px;}
+div.backups-list > div{display: flex; flex-direction: column; gap: 3px; align-items: flex-start;}
+div.backups-list > div div.name{font-size: 16px; font-weight: 500;}
+div.backups-list > div button{padding: 4px 14px; margin-top: 4px;}

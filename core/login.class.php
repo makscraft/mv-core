@@ -59,7 +59,7 @@ class Login
 	
 	static public function getTokenCSRF()
 	{
-		$string = $_SERVER['REMOTE_ADDR'].$_SERVER['HTTP_USER_AGENT'].Session::get('token');
+		$string = Http::getIpAddress().Http::getUserAgent().Session::get('token');
 
 		return Service::createHash($string, 'random');
 	}
@@ -69,12 +69,12 @@ class Login
 		$key = Registry::get('DomainName').Debug::browser().Registry::get('AdminFolder');
 		$key = substr(Registry::get('SecretCode'), 0, 15);
 
-		return substr(md5($key), 10, 10);
+		return Service::fastHash($key, true);
 	}
 
 	static public function getAjaxInitialToken()
 	{
-		$string = Debug::browser().Session::get('token').$_SERVER['HTTP_USER_AGENT'];
+		$string = Debug::browser().Session::get('token').Http::getUserAgent();
 
 		return Service::createHash($string, 'random');
 	}
@@ -88,7 +88,7 @@ class Login
 	
 	static public function getLogoutToken(): string
 	{
-		$string = $_SERVER["REMOTE_ADDR"].session_id().$_SERVER["HTTP_USER_AGENT"];
+		$string = Http::getIpAddress().session_id().Http::getUserAgent();
 
 	    return Service::createHash($string, "sha224");
 	}
@@ -101,7 +101,7 @@ class Login
 	public function getAutoLoginParams(int $id)
 	{
 		$secret = Registry::get('SecretCode');
-		$number = array_sum(str_split(preg_replace('/\D/', '', md5($secret))));
+		$number = array_sum(str_split(preg_replace('/\D/', '', Service::fastHash($secret))));
 		$user = $this -> db -> getRow("SELECT * FROM `".self::TABLE."` WHERE `id`='".$id."'");
 		
 		$first = Service::mixNumberWithLetters($id + $number, 100);
@@ -121,7 +121,7 @@ class Login
 	public function unpackAutoLoginParams(string $token)
 	{
 		$secret = Registry::get('SecretCode');
-		$number = array_sum(str_split(preg_replace('/\D/', '', md5($secret))));
+		$number = array_sum(str_split(preg_replace('/\D/', '', Service::fastHash($secret))));
 		$separator = str_split(preg_replace('/[\W\d]/', '', $secret))[0] ?? 'a';
 
 		$parts = preg_split('/'.$separator.'/', $token, 2);
@@ -135,7 +135,7 @@ class Login
 	
 	public function loginUser(string $login, string $password, bool $autologin = false)
 	{
-		if(!isset($_SERVER['HTTP_USER_AGENT']))
+		if(!Http::getUserAgent())
 			return false;
 		
 		$row = $this -> db -> getRow("SELECT * FROM `".self::TABLE."` 
@@ -149,7 +149,7 @@ class Login
 			
 			Session::set('user', [
 				'id' => $row['id'],
-				'password' => md5($row['password']),
+				'password' => Service::fastHash($row['password']),
 				'token' => Service::strongRandomString(50)
 			]);
 
@@ -296,8 +296,8 @@ class Login
 		$login = $this -> db -> secure($login);
 		
 		$this -> db -> query("INSERT INTO users_logins (`login`,`date`,`ip_address`,`user_agent`) 
-		                      VALUES(".$login.",".$this -> db -> now().",'".ip2long($_SERVER['REMOTE_ADDR'])."',
-							  '".md5($_SERVER['HTTP_USER_AGENT'])."')");
+		                      VALUES(".$login.",".$this -> db -> now().",'".ip2long(Http::getIpAddress())."',
+							  '".Service::fastHash(Http::getUserAgent())."')");
 	}
 
 	public function checkAllAttemptsFromIp()
@@ -312,7 +312,7 @@ class Login
 							  $this -> db -> unixTimeStamp('date').") > ".$time);
 							   
 		//Checks all attempts to login from current ip address
-		return $this -> db -> getCount("users_logins", "`ip_address`='".ip2long($_SERVER['REMOTE_ADDR'])."' 
+		return $this -> db -> getCount("users_logins", "`ip_address`='".ip2long(Http::getIpAddress())."' 
 										AND ((".$this -> db -> unixTimeStamp('now')."-".
 							   			$this -> db -> unixTimeStamp('date').") < ".$time.")");
 	}

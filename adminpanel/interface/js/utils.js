@@ -1,17 +1,62 @@
 $(document).ready(function()
 {
+	//Interface color theme
+	$('#user-settings #change-theme').on('click', function()
+	{
+		$.ajax({
+			type: 'POST',
+			dataType: 'json',
+			data: 'change-theme=' + $(this).attr('data-theme'),
+			url: MVobject.adminPanelPath + '?ajax=session',
+			success: function(data)
+			{
+				if(data.css_class)
+					$('#container').attr('class', data.css_class);
+				else
+					$('#container').removeAttr('class');
+
+				$('#user-settings #change-theme').attr('title', data.button_title).attr('data-theme', data.button_data);
+			}
+		});
+	});
+
+	if(typeof MVobject.getBrowserColorTheme != 'undefined')
+	{		
+		let theme = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+
+		if(theme === 'dark')
+			$('#container').addClass('dark-theme');
+
+		$('#user-settings #change-theme').attr('data-theme', theme).click();
+	}	
+
 	//Sends the ajax request to continue the session
 	function keepSessionAlive()
 	{
 		$.ajax({
-			type: "POST",
-			data: "continue=1",
-			url: MVobject.adminPanelPath + "?ajax=session"
+			type: 'POST',
+			data: 'continue=1',
+			url: MVobject.adminPanelPath + '?ajax=session'
 		});
 	}
 	
 	//And then we run the script every few minutes
 	setInterval(keepSessionAlive, 1000 * 60 * 3);
+
+	//Changes the main url hash value in UA 
+	function changeLocationHashValue(hash = '')
+	{
+		let url = new URL(window.location);
+
+		if(url.hash === hash)
+			return;
+
+		url.hash = hash;
+		window.history.replaceState({}, document.title, url);
+	}
+
+	if(MVobject.currentView === 'index' || location.href.match(/&cleanup/))
+		changeLocationHashValue('');
 
 	//Air datepicker calendar run
 	function runAirDatepicker(item)
@@ -156,10 +201,10 @@ $(document).ready(function()
 		});
 	});
 	
-	//Common function fir adding uploaded image into multi images area
+	//Common function for adding uploaded image into multi images area
 	function addUploadedMultiImage(element_area_id, data)
 	{
-		let image = "<div class=\"images-wrapper\"><div class=\"controls\" id=\"" + data.image + "\">"; 
+		let image = "<div class=\"images-wrapper\"><div class=\"controls\" data=\"" + data.image + "\">"; 
 		image += "<span class=\"first\" title=\"" + MVobject.locale("move_first") + "\"></span> ";
 		image += "<span class=\"left\" title=\"" + MVobject.locale("move_left") + "\"></span>";
 		image += "<span class=\"right\" title=\"" + MVobject.locale("move_right") + "\"></span> ";
@@ -169,58 +214,65 @@ $(document).ready(function()
 		
 		let big_image = data.small_image.replace("admin/", "");
 		
-		image += "<a href=\"" + big_image + "\" target=\"_blank\"><img src=\"" + data.small_image + "\" title=\"\" /></a></div>";
+		image += "<a href=\"" + big_image + "\" target=\"_blank\"><img src=\"" + data.small_image + "\" /></a></div>";
 
 		$(element_area_id).find("p.no-images").remove();
 		$(element_area_id + " div.uploaded-images").append(image);		
 		$(element_area_id + " div.uploaded-images").find("div.images-wrapper:last").hide().fadeIn(400);
 	}
-	
+
 	//Uploads one image to the server and adds it into the list
-	$("div.images-area input:file").on("change", function()
-	{	
-		let file_input_id = $(this).attr("id");
-		let field = file_input_id.replace("multi-images-", "");
-		let element_area_id = "#" + $(this).parents("div.images-area").attr("id");		
-		let real_action = $('form.model-elements-form').attr("action");
-		let maximum = parseInt($(this).parent().attr("id").replace("max-quantity-", ""));
-		
-		if($(this)[0].files.length > maximum)
+
+	$('form div.images-area input.multi-images-upload').on('change', async function()
+	{
+		let maximum = parseInt($(this).parent().attr('data-max-quantity'));
+		let files = $(this)[0].files;
+
+		if(files.length === 0)
+			return;
+		else if(files.length > maximum)
 		{
-			alert($(this).parent().text());
-			$("#" + file_input_id).val('');
+			$.modalWindow.open($(this).parent().text(), {css_class: 'alert'});
+			$(this).val('');
 
 			return;
 		}
-		
-		$('form.model-elements-form').attr("action", MVobject.adminPanelPath + "?ajax=upload-images");		
-		$(this).parents(element_area_id).find("div.upload-one div.loading").addClass("small-loader");
-		$("#sku-products-combinations input[type='text']").prop("disabled", true);
-		
-		$('form.model-elements-form').ajaxSubmit(
-		{
-			dataType: 'json',
-			data: {model: $('form.model-elements-form').attr('id'), current_multi_images_field: field},
-			error: function()
-			{
-				$(element_area_id + " div.images-error").remove();
-				$("form div.upload-one div.loading").removeClass("small-loader");
 
-				let errors_message = "<p>" + MVobject.locale("error_data_transfer") + "</p>";
-				$(element_area_id).prepend("<div class=\"images-error\">" + errors_message + "</div>");
-			}, 
+		let _this = $(this);
+		let element_area_id = '#' + $(this).parents('div.images-area').attr('id');
+		let loader = $(this).parents('div.upload-buttons');
+		let form_data = new FormData();
+		let name = $(this).attr('data');
+		let field_name = name.replace('[]', '');
+		let url = MVobject.adminPanelPath + '?ajax=upload-images' + '&model-name=' + $('form.model-elements-form').attr('data-model');
+		url += '&field-name=' + field_name;
+
+		loader.addClass('loading');
+
+		for(let i = 0; i < files.length; i ++)
+			form_data.append(name, files[i]);
+
+		form_data.append(field_name, $(element_area_id + " input[name='" + field_name + "']").val());
+
+		$.ajax({
+			url: url,
+			type: 'POST',
+			data: form_data,
+			dataType: 'json',
+			processData: false,
+			contentType: false,
 			success: function(data)
 			{
-				$("#sku-products-combinations input[type='text']").removeProp("disabled");
-				$(element_area_id + " div.images-error").remove();
+				$(element_area_id + ' div.images-error').remove();
+				_this.val('');
 				
 				if(!data)
 				{
-					$("form div.upload-one div.loading").removeClass("small-loader");
+					loader.removeClass('loading');
 					return;
 				}
-				
-				if(data && data.error)
+
+				if(data.error)
 				{
 					let errors_message = "<p>" + data.error + "</p>";
         			
@@ -238,19 +290,15 @@ $(document).ready(function()
 				{
 					let images = data.uploaded_images;
 					
-					for(var i = 0; i < images.length; i ++)
-						addUploadedMultiImage(element_area_id, {image: images[i]['original'], 
-																small_image: images[i]['small']});
+					for(let i = 0; i < images.length; i ++)
+						addUploadedMultiImage(element_area_id, {image: images[i]['original'], small_image: images[i]['small']});
 
-					$(element_area_id + " input[type='hidden']").val(data.input_value);
-				}
-				
-				$("#" + file_input_id).val('');
-				$("form div.upload-one div.loading").removeClass("small-loader");
+					$(element_area_id + " input[name='" + field_name + "']").val(data.input_value);
+				}				
+
+				loader.removeClass('loading');
 			}
 		});
-		
-		$('form.model-elements-form').attr('action', real_action);
 	});
 		
 	//Deletes one image from list of multi_images
@@ -271,19 +319,18 @@ $(document).ready(function()
 				return;
 			}
 
-			let first = area.find('div.images-wrapper:first');
-			refreshImagesOrder(first);
+			refreshImagesOrder(area.find('div.images-wrapper:first'));
 		});
 	});
 	
 	//Opens dialog modal to add a comment for multi image
 	$("div.images-wrapper span.comment").live("click", function()
 	{
-		dialogs.showConfirmMessage("{add_image_comment}", "", "");
+		dialogs.showConfirmMessage('{add_image_comment}', '', '');
 		
-		let id = $(this).parent().attr("id");
+		let id = $(this).parent().attr("data");
 		let comment = $(this).parent().next().find("img").attr("title");
-		comment = comment ? $.trim(comment) : "";
+		comment = comment ? $.trim(comment) : '';
 		
 		let html = "<textarea id=\"image-comment-text\" name=\"" + id + "\">" + comment + "</textarea>";
 		$("#message-confirm-delete div.message").append(html);		
@@ -298,7 +345,7 @@ $(document).ready(function()
 		$(object).parents("div.uploaded-images").find("div.images-wrapper").each(function(index, element)
 		{
 			let one = {
-				image: $(element).find("div.controls").attr("id"),
+				image: $(element).find("div.controls").attr("data"),
 				comment: $(element).find("div.controls").next().find("img").attr("title") 
 			};
 
@@ -306,7 +353,7 @@ $(document).ready(function()
 		});
 
 		let bytes = new TextEncoder().encode(JSON.stringify(result));
-		let binary = Array.from(bytes, (byte) => String.fromCodePoint(byte)).join('');
+  		let binary = Array.from(bytes, (byte) => String.fromCodePoint(byte)).join('');
 				
 		$(object).parents("div.images-area").find("input[type='hidden']").val(btoa(binary));
 	}
@@ -314,14 +361,13 @@ $(document).ready(function()
 	//Moves image to the first position in list
 	$("div.images-wrapper span.first").live("click", function()
 	{
-		var element = $(this).parents("div.images-wrapper");
-		var index = element.index();
+		let element = $(this).parents("div.images-wrapper");
+		let index = element.index();
 		
 		if(parseInt(index) == 0)
 			return;
 		
-		var first_element = $(this).parents("div.uploaded-images")
-								   .find("div.images-wrapper:first");
+		let first_element = $(this).parents("div.uploaded-images").find("div.images-wrapper:first");
 		
 		element.insertBefore(first_element);
 		refreshImagesOrder(this);
@@ -330,10 +376,9 @@ $(document).ready(function()
 	//Moves image to the one position upper
 	$("div.images-wrapper span.left").live("click", function()
 	{
-		var element = $(this).parents("div.images-wrapper");
-		var index = element.index();
-		var prev_element = $(this).parents("div.uploaded-images")
-								  .find("div.images-wrapper:eq(" + (index - 1) +")");
+		let element = $(this).parents("div.images-wrapper");
+		let index = element.index();
+		let prev_element = $(this).parents("div.uploaded-images").find("div.images-wrapper:eq(" + (index - 1) +")");
 		
 		if(parseInt(index))
 			element.insertBefore(prev_element);
@@ -344,11 +389,10 @@ $(document).ready(function()
 	//Moves image to the one position lower
 	$("div.images-wrapper span.right").live("click", function()
 	{
-		var element = $(this).parents("div.images-wrapper");
-		var size = $(this).parents("div.uploaded-images").find("div.images-wrapper").size() - 1;
-		var index = element.index();
-		var next_element = $(this).parents("div.uploaded-images")
-		  						  .find("div.images-wrapper:eq(" + (index + 1) +")");
+		let element = $(this).parents("div.images-wrapper");
+		let size = $(this).parents("div.uploaded-images").find("div.images-wrapper").size() - 1;
+		let index = element.index();
+		let next_element = $(this).parents("div.uploaded-images").find("div.images-wrapper:eq(" + (index + 1) +")");
 		
 		if(index < size)
 			element.insertAfter(next_element);
@@ -359,15 +403,14 @@ $(document).ready(function()
 	//Moves image to the last position in list
 	$("div.images-wrapper span.last").live("click", function()
 	{	
-		var element = $(this).parents("div.images-wrapper");
-		var size = $(this).parents("div.uploaded-images").find("div.images-wrapper").size() - 1;
-		var index = element.index();
+		let element = $(this).parents("div.images-wrapper");
+		let size = $(this).parents("div.uploaded-images").find("div.images-wrapper").size() - 1;
+		let index = element.index();
 		
 		if(index >= size)
 			return;
 		
-		var last_element = $(this).parents("div.uploaded-images")
-		  						  .find("div.images-wrapper:last");
+		let last_element = $(this).parents("div.uploaded-images").find("div.images-wrapper:last");
 		
 		element.insertAfter(last_element);		
 		refreshImagesOrder(this);
@@ -578,6 +621,8 @@ $(document).ready(function()
 	//Shows or hides multi actions menu
 	$("div.multi-actions-menu input.button-list").click(function()
 	{
+		$(".multi-actions-menu ul").hide();
+
 		if($("table.model-table tr:gt(0) :checkbox:checked").size())
 			$(this).parent().find("ul").css("width", $(this).outerWidth() - 2).toggle();
 		else
@@ -586,7 +631,7 @@ $(document).ready(function()
 		//Moves bottom multi actions menu
 		if($(this).parent().prop("id") == "bottom-actions-menu")
 		{
-			var menu = $("#bottom-actions-menu ul");
+			let menu = $("#bottom-actions-menu ul");
 			menu.css("top", (menu.outerHeight() * -1) + "px");
 		}
 		
@@ -905,13 +950,18 @@ $(document).ready(function()
   	//Changes the actions of form if we dont want to go back to index page of module
   	$("#continue-button, #create-edit-button").click(function()
   	{
-  		var action = (this.id == "continue-button") ? "&continue" : "&edit";
-  		var form_action = $("form.model-elements-form").attr("action");
+  		let action = (this.id == "continue-button") ? "&continue" : "&edit";
+  		let form_action = $("form.model-elements-form").attr("action");
   		
 		if(!$("form.model-elements-form").hasClass("sku-process-block"))
 			$("td.bottom-navigation input[type='button'], #top-save-button").off("click");
 		
-  		$("form.model-elements-form").attr("action", (form_action + action)).submit();
+		if(form_action.match(/#\w+/))
+			form_action = form_action.replace('#', action + '#');
+		else
+			form_action += action;
+
+  		$("form.model-elements-form").attr("action", form_action).submit();
   	});
 	
   	//Extra save button on top
@@ -1018,11 +1068,29 @@ $(document).ready(function()
   	    $("table.model-table tr").removeClass("moved-line");
   	    $("table.model-table tr:eq(" + row.index() + ")").addClass("moved-line");	  
   	});
+
+	//Adds current open tab parameter to url
+	function addUrlHashToVersionsLinks(hash = '')
+	{
+		if(hash === '')
+		{
+			let _hash = new URL(window.location).hash;
+			
+			if(_hash.match(/#active-tab-\d+/))
+				hash = _hash;
+		}
+		
+		$('#versions-table a').each(function()
+		{
+			let href = $(this).attr('href').replace(/#active-tab-\d+/, '') + hash;
+			$(this).attr('href', href);
+		});
+	}
   	
   	//Reload the list of versions after the paginator action
   	function updateVersionsList(params)
   	{
-  		let version = get_params = '';
+  		let version = '';
   		
   		if(location.href.match(/\?.*version=\d+/))
   		{
@@ -1030,12 +1098,9 @@ $(document).ready(function()
   			version = "&version=" + parseInt(version); 
   		}
   		  		
-  		if($("form.model-elements-form").attr("action").match(/current-tab=\d+/))
-  			get_params = "&" + $("form.model-elements-form").attr("action").replace(/.*(current-tab=\d+).*/, "$1");
-  		
 		$.ajax({
 			type: "POST",
-			url: MVobject.adminPanelPath + "?ajax=versions" + get_params,
+			url: MVobject.adminPanelPath + "?ajax=versions",
 			dataType: "html",
 			data: MVobject.urlParams + params + version,
 			success: function(data)
@@ -1048,7 +1113,9 @@ $(document).ready(function()
 				
 				$("#versions-table, #versions-pager, #versions-limit").remove();
 				$("#model-versions div.column-inner").append(data);
-				$("#versions-table, #versions-pager, #versions-limit").hide().fadeIn(900);
+				$("#versions-table, #versions-pager, #versions-limit").hide().fadeIn(500);
+
+				addUrlHashToVersionsLinks();
 			}
 		});
   	}
@@ -1080,11 +1147,28 @@ $(document).ready(function()
 	}
   	else
   	{
+		let tab = new URL(window.location).hash.replace('#active-tab-', '');
+
+		if(!tab || tab > $('#model-form-tabs ul li').length)
+			tab = 1;
+		else
+		{
+			let action = $('form.model-elements-form').attr('action').replace(/#active-tab-\d+/, '');
+			$('form.model-elements-form').attr('action', action + '#active-tab-' + tab);
+		}
+
+		tab = 'tab-group-' + tab;
+
+		$('#model-form-tabs ul li#' + tab).addClass('active');
+		$('.model-elements-form > table tr.' + tab).removeClass('no-display');
+
   		$("form.model-elements-form tr").each(function()
   		{
   			if(!$(this).hasClass("no-display") && $(this).find("input.autocomplete-input").size())
   				runAutocomplete($(this).find("input.autocomplete-input"));
   		});
+
+		addUrlHashToVersionsLinks();
   	}
   	
   	//Not selected m2m options ajax search
@@ -1145,40 +1229,35 @@ $(document).ready(function()
     });
 	
 	//Cancel button in create/update form
-	$("#model-cancel").click(function()
+	$('#model-cancel').click(function()
   	{
-  		location.href = $(this).attr("rel");
+  		location.href = $(this).attr('rel');
   	});
 	
 	//Tabs switching in create/update form
-	$("#model-form-tabs ul li").click(function()
+	$('#model-form-tabs ul li').click(function()
 	{
-		if($(this).hasClass("active"))
+		if($(this).hasClass('active'))
 			return;
 		
-		$("#model-form-tabs ul li").removeClass("active");
-		$(this).addClass("active");
+		$(this).addClass('active').siblings().removeClass('active');
 		
-		let group = $(this).attr("id").replace("tab-group-", "");
-		let action = $("form.model-elements-form").attr("action").replace(/&current-tab=\d+/, "");
-		action += "&current-tab=" + $(this).attr("id").replace("tab-group-", "");
-		
-		$("form.model-elements-form").attr("action", action);
-		
-		$("form.model-elements-form tr[class^='tab-group-']").removeClass("no-display").hide();
+		let group = parseInt($(this).attr('id').replace('tab-group-', ''));
+		let tab = group > 1 ? '#active-tab-' + group : '';
+		let action = $('form.model-elements-form').attr('action').replace(/#active-tab-\d+/, '') + tab;
+
+		$('form.model-elements-form').attr('action', action);		
+		$("form.model-elements-form tr[class^='tab-group-']").removeClass('no-display').hide();
 		$("form.model-elements-form tr[class='" + $(this).attr("id") + "']").show();
-		
-		$("#versions-table a").each(function()
+				
+		$('form.model-elements-form tr[class="' + $(this).attr('id') + '"]').each(function()
 		{
-			var href = $(this).attr("href").replace(/&current-tab=\d+/, "") + "&current-tab=" + group;
-			$(this).attr("href", href);
+			if($(this).find('input.autocomplete-input'))
+				runAutocomplete($(this).find('input.autocomplete-input'));
 		});
-		
-		$("form.model-elements-form tr[class='" + $(this).attr("id") + "']").each(function()
-		{
-			if($(this).find("input.autocomplete-input"))
-				runAutocomplete($(this).find("input.autocomplete-input"));
-		});
+
+		changeLocationHashValue(tab);
+		addUrlHashToVersionsLinks(tab);
 	});
 	
 	//Main global search in admin panel
@@ -1260,8 +1339,8 @@ $(document).ready(function()
 	
 	$("#model-table td a.action-delete, #model-table td a.action-restore").on("click", function()
 	{
-		let name = $(this).attr("data");
-		let params = $(this).attr("id").split("-");
+		let name = $(this).attr("data-name");
+		let params = $(this).attr("data-action").split("-");
 		
 		if(params[2] == "deny")
 			$.modalWindow.open(MVobject.locale("no_rights"), {css_class: "alert"});
@@ -1275,6 +1354,11 @@ $(document).ready(function()
 			
 			$.modalWindow.open(message, {css_class: params[1], url: href});
 		}
+	});
+
+	$(document).on('click', '#overlay, #exposeMask', function()
+	{
+		$('#custom-modal-window span.close, .message-confirm .head .close').click();
 	});
 });
 

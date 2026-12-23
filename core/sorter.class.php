@@ -74,9 +74,11 @@ class Sorter
 	 */
 	public function getDataFromGet()
 	{
-		if(isset($_GET[$this -> source_field], $_GET[$this -> source_order]))
-			if($_GET[$this -> source_field] !== '' && $_GET[$this -> source_order] !== '')
-				$this -> setParams($_GET[$this -> source_field], $_GET[$this -> source_order]);
+		$field = Http::fromGet($this -> source_field, '');
+		$order = Http::fromGet($this -> source_order, '');
+
+		if($field !== '' && $order !== '')
+			$this -> setParams($field, $order);
 		
 		return $this;
 	}

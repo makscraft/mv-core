@@ -685,12 +685,7 @@ class Installation
         Cache::emptyCacheDirectory();        
         self::displaySuccessMessage(' - Env and media cache have been cleared.');
 
-        $folders = ['tmp/', 'tmp/admin/', 'tmp/redactor/', 'tmp/filemanager/'];
-
-        (new Filemanager()) -> cleanTmpFiles();
-
-        foreach($folders as $folder)
-            Filemanager::deleteOldFiles($userfiles.$folder);
+        Filemanager::cleanTemporaryFiles(['admin', 'redactor', 'uploads', 'filemanager']);
 
         self::displaySuccessMessage(' - Temporary files have been removed.');
 

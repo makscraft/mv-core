@@ -86,7 +86,7 @@ class Service
 	   return substr($permissions, strlen($permissions) - 3, strlen($permissions));
     }
     /**
-	 * Returns the extention of the file.
+	 * Returns the extension of the file.
 	 * @return string
 	 */
 	static public function getExtension(string $file)
@@ -115,11 +115,11 @@ class Service
 			return '';
 
 		//Clean transformed name of file
-		$file_name = str_replace("_", "-", $file_name);
-		$file_name = preg_replace("/[^a-z0-9-]/ui", "", $file_name);		
-		$file_name = preg_replace("/-+/", "-", $file_name);
-		$file_name = preg_replace("/^-+/", "", $file_name);
-		$file_name = preg_replace("/-+$/", "", $file_name);
+		$file_name = str_replace('_', '-', $file_name);
+		$file_name = preg_replace('/[^a-z0-9-]/ui', '', $file_name);		
+		$file_name = preg_replace('/-+/', '-', $file_name);
+		$file_name = preg_replace('/^-+/', '', $file_name);
+		$file_name = preg_replace('/-+$/', '', $file_name);
 		
 		return $file_name;
 	}
@@ -130,24 +130,20 @@ class Service
 	 */
 	static public function prepareFilePath(string $file_path)
 	{
-		$file_dir = dirname($file_path)."/";
+		$directory = dirname($file_path).'/';
 		$extension = self::getExtension(basename($file_path));
-		$extension = ($extension == "jpeg") ? ".jpg" : ".".$extension;
+		$extension = $extension == 'jpeg' ? '.jpg' : '.'.$extension;
 		$file_name = self::translateFileName(basename($file_path));
 		
-		if(!$file_name || file_exists($file_dir.$file_name.$extension))
+		if($file_name === '' || is_file($directory.$file_name.$extension))
 		{
-			$registry = Registry::instance();
-			$counter = intval($registry -> getDatabaseSetting('files_counter')) + 1;
-			$registry -> setDatabaseSetting('files_counter', $counter);
-
-			if(!$file_name) //File name is empty after transformation
-				return $file_dir."f".$counter.$extension;
-			else //File with such name was already uploaded
-				return $file_dir.$file_name."-f".$counter.$extension;
+			$file_name = $file_name ? $file_name : 'file';
+			$counter = intval(Registry::getDatabaseSetting('files_counter')) + 1;
+			$file_name .= '-'.$counter;
+			Registry::setDatabaseSetting('files_counter', $counter);
 		}
-		else //File name has being transformed successfully
-			return $file_dir.$file_name.$extension;
+			
+		return $directory.$file_name.$extension;
 	}
 	
 	/**
@@ -158,8 +154,7 @@ class Service
 	static public function randomString(int $length)
 	{
 		//Available symbols
-		$chars = array('a','b','c','d','e','f','g','h','i','j','k','l','m',
-					   'n','p','r','t','u','v','w','x','y','z',1,2,3,4,6,7,8,9);
+		$chars = ['a','b','c','d','e','f','g','h','i','j','k','l','m','n','p','r','t','u','v','w','x','y','z',1,2,3,4,6,7,8,9];
 		
 		$arguments = func_get_args();
 		
@@ -182,11 +177,13 @@ class Service
 	 */
 	static public function strongRandomString(int $length)
 	{
-		$chars = array('a','b','c','d','e','f','g','h','i','j','k','l','m',
-					   'n','o','p','q','r','s','t','u','v','w','x','y','z',
-					   'A','B','C','D','E','F','G','H','I','J','K','L','M',
-					   'N','O','P','Q','R','S','T','U','V','W','X','Y','Z',
-					   0,1,2,3,4,6,7,8,9);
+		$chars = [
+			'a','b','c','d','e','f','g','h','i','j','k','l','m',
+			'n','o','p','q','r','s','t','u','v','w','x','y','z',
+			'A','B','C','D','E','F','G','H','I','J','K','L','M',
+			'N','O','P','Q','R','S','T','U','V','W','X','Y','Z',
+			0,1,2,3,4,6,7,8,9
+		];
 		
 		$number = count($chars) - 1;
 		$string = '';
@@ -367,8 +364,8 @@ class Service
 	 */
 	static public function prepareRegularExpression(string $string)
 	{
-		$search = array("+", ".", "*", "?", "(", ")", "^", "$", "[", "]", "/", "{", "}");
-		$replace = array("\+", "\.", "\*", "\?", "\(", "\)", "\^", "\\$", "\[", "\]", "\/", "\{", "\}");
+		$search = ["+", ".", "*", "?", "(", ")", "^", "$", "[", "]", "/", "{", "}"];
+		$replace = ["\+", "\.", "\*", "\?", "\(", "\)", "\^", "\\$", "\[", "\]", "\/", "\{", "\}"];
 		
 		return str_replace($search, $replace, $string);
 	}
@@ -379,10 +376,7 @@ class Service
 	 */
 	static public function sessionIsStarted(): bool
 	{
-		if(version_compare(phpversion(), '5.4.0', '>='))			
-			return session_status() === PHP_SESSION_ACTIVE;
-		else
-			return session_id() === '' ? false : true;
+		return Session::isStarted();
 	}
 
 	/**
@@ -394,8 +388,7 @@ class Service
 		if(Registry::instance() -> getInitialVersion() < 2.2 && $cost === 10)
 			return md5($string);
 		
-		$options = array("cost" => $cost);
-		return password_hash($string, PASSWORD_DEFAULT, $options);
+		return password_hash($string, PASSWORD_DEFAULT, ['cost' => $cost]);
 	}
 	
 	/**
@@ -405,7 +398,7 @@ class Service
 	static public function checkHash(string $string, string $hash): bool
 	{
 		if(Registry::instance() -> getInitialVersion() < 2.2 && !preg_match('/^\$2y\$\d/', $hash))
-			return (md5($string) == $hash);
+			return md5($string) === $hash;
 		
 		return password_verify($string, $hash);
 	}
@@ -418,31 +411,44 @@ class Service
 	 */
 	static public function createHash(string $string, string $algo = ''): string
 	{
-		$allowed = ["sha224", "sha256", "sha384", "sha512/224", "sha512/256", "sha512", "sha3-224", "sha3-256", "sha3-384",
-					"sha3-512", "ripemd160", "ripemd256", "ripemd320", "whirlpool", "tiger160,3", "tiger192,3",
-					"tiger160,4", "tiger192,4", "snefru", "snefru256", "gost", "gost-crypto", "haval160,3", "haval192,3", 
-					"haval224,3", "haval256,3", "haval160,4", "haval192,4", "haval224,4", "haval256,4", "haval160,5", 
-					"haval192,5", "haval224,5", "haval256,5"];
+		$allowed = [
+			'sha224', 'sha256', 'sha384', 'sha512/224', 'sha512/256', 'sha512', 'sha3-224', 'sha3-256', 'sha3-384',
+			'sha3-512', 'ripemd160', 'ripemd256', 'ripemd320', 'whirlpool', 'tiger160,3', 'tiger192,3',
+			'tiger160,4', 'tiger192,4', 'snefru', 'snefru256', 'gost', 'gost-crypto', 'haval160,3', 'haval192,3', 
+			'haval224,3', 'haval256,3', 'haval160,4', 'haval192,4', 'haval224,4', 'haval256,4', 'haval160,5', 
+			'haval192,5', 'haval224,5', 'haval256,5'
+		];
 
 		$system_algos = hash_algos();
 
 		if($algo !== '' && in_array($algo, $allowed) && in_array($algo, $system_algos))
 			return hash($algo, $string);
 
-		$code = Registry::get("SecretCode");
-		$code = (int) preg_replace("/\D/", "", $code);
+		$code = Registry::get('SecretCode');
+		$code = (int) preg_replace('/\D/', '', $code);
 
-		if($algo == "random" && $code)
+		if($algo == 'random' && $code)
 		{
 			$index = (int) $code % count($allowed);
 
 			if(isset($allowed[$index]) && in_array($allowed[$index], $system_algos))
 				return hash($allowed[$index], $string);
 			else
-				return hash("sha256", $string);
+				return hash('sha256', $string);
 		}
 
-		return hash("sha256", $string);
+		return hash('sha256', $string);
+	}
+
+	/**
+	 * Creates fast, non-cryptographic hash value from given string.
+	 * @param string $string initial string
+	 * @param bool $short optional param to create 16 characters hash
+	 * @return string 32 chars or 16 chars hash
+	 */
+	static public function fastHash(string $string, bool $short = false): string
+	{
+		return $short ? hash('xxh64', $string) : hash('xxh128', $string);
 	}
 
 	/**
@@ -461,9 +467,9 @@ class Service
     }
 
 	/**
-	 * Creates md5 hash with modification times for array of files.
+	 * Creates hash with modification times for array of files.
 	 * @param array $files array of files pathes
-	 * @return string md5 hash value
+	 * @return string hash value
 	 */
 	static public function getFilesModificationTimesHash(array $files)
 	{
@@ -472,13 +478,13 @@ class Service
 		foreach($files as $file)
 			$hash .= filemtime($file);
 
-		return md5($hash);
+		return self::fastHash($hash);
 	}
 
 	/**
 	 * Returns hash value, containing files pathes and their modification times.
 	 * @param array $files array of files pathes
-	 * @return string md5() hash string
+	 * @return string hash string
 	 */
     static public function createFilesModificationTimesHash(array $files)
     {
@@ -486,9 +492,9 @@ class Service
         $files = self::addFilesWithModificationTimes($files);
 
         foreach($files as $file => $time)
-            $hash[] = md5($file.$time);
+            $hash[] = self::fastHash($file.$time);
         
-        return md5(implode('', $hash));
+        return self::fastHash(implode('', $hash));
     }
 
 	/**

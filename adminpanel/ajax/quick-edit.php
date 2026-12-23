@@ -3,8 +3,8 @@ Http::isAjaxRequest('post', true);
 $token = Http::fromPost('adminpanel_csrf_token');
 $model = Http::fromPost('model');
 
-if($model == 'users')
-	exit();
+if($model === 'users')
+	Http::responseJson();
 	
 if(Registry::checkModel($model))
 {
