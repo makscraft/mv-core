@@ -37,10 +37,10 @@ class Installation
         $registry = Registry::instance();
 
         $mvConfigFiles = [
-            'setup' => static::$instance['directory'].'config/setup.php',
-            'settings' => static::$instance['directory'].'config/settings.php',
-            'models' => static::$instance['directory'].'config/models.php',
-            'plugins' => static::$instance['directory'].'config/plugins.php'
+            'setup' => static::$instance['directory'].'/config/setup.php',
+            'settings' => static::$instance['directory'].'/config/settings.php',
+            'models' => static::$instance['directory'].'/config/models.php',
+            'plugins' => static::$instance['directory'].'/config/plugins.php'
         ];
 
         $mvSetupSettings['BootFromCLI'] = true;
