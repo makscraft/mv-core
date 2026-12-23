@@ -53,10 +53,12 @@ class Installation
 
         Registry::generateSettings($mvSetupSettings);
 
+        $registry -> loadSettings($mvSetupSettings);
         $registry -> loadSettings(Registry::loadConfigurationFileData($mvConfigFiles['settings']));
         $registry -> loadEnvironmentSettings();
         $registry -> lowerCaseConfigNames();
         $registry -> createClassesAliases();
+        $registry -> checkSettingsValues();
 
         static::$instance['boot'] = true;
     }
