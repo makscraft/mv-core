@@ -43,6 +43,8 @@ class Installation
             'plugins' => static::$instance['directory'].'/config/plugins.php'
         ];
 
+        $mvSetupSettings = Registry::loadConfigurationFileData($mvConfigFiles['setup']);
+
         $mvSetupSettings['BootFromCLI'] = true;
         $mvSetupSettings['IncludePath'] = str_replace('\\', '/', static::$instance['directory']).'/';
         $mvSetupSettings['CorePath'] = __DIR__.DIRECTORY_SEPARATOR;
@@ -52,7 +54,6 @@ class Installation
         Registry::generateSettings($mvSetupSettings);
 
         $registry -> loadSettings(Registry::loadConfigurationFileData($mvConfigFiles['settings']));
-        $registry -> loadSettings(Registry::loadConfigurationFileData($mvConfigFiles['setup']));
         $registry -> loadEnvironmentSettings();
         $registry -> lowerCaseConfigNames();
         $registry -> createClassesAliases();
@@ -682,8 +683,6 @@ class Installation
         self::instance();
         self::boot();
         
-        $userfiles = Registry::get('FilesPath');
-
         Cache::emptyCacheDirectory();        
         self::displaySuccessMessage(' - Env and media cache have been cleared.');
 
