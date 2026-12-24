@@ -90,8 +90,8 @@ class Service
 	 * @return string
 	 */
 	static public function getExtension(string $file)
-	{	
-		return strtolower(substr($file, strrpos($file, '.') + 1));
+	{
+		return strtolower(pathinfo($file, PATHINFO_EXTENSION));
 	}
 
 	/**

@@ -5,8 +5,9 @@
 final class Security
 {
     public const DENY_FILE_EXTENSIONS = [
-        'phtml', 'php', 'php3', 'php4', 'php5', 'inc', 'pl', 'pm', 'cgi', 'lib', 'py', 'asp', 'aspx', 
-		'jsp', 'jspx', 'jsw', 'jsv', 'jspf', 'cfm', 'cfml', 'cfc', 'dbm'
+        'phtml', 'php', 'php3', 'php4', 'php5', 'inc', 'pl', 'pm', 'cgi', 'lib', 'py', 'asp', 'aspx', 'jsp', 'jspx', 
+        'jsw', 'jsv', 'jspf', 'cfm', 'cfml', 'cfc', 'dbm', 'js', 'mjs', 'cjs', 'jsx', 'ts', 'tsx', 'sh', 'bash', 'zsh',
+        'command'
     ];
 
     static public function checkPhpVersion(): bool|string
@@ -47,7 +48,7 @@ final class Security
 		if(in_array($extension, self::DENY_FILE_EXTENSIONS))
 			return false;
 
-		if(strpos($file, '..') !== false || strpos($file, './') !== false)
+		if(strpos($file, '..') !== false || strpos($file, './') !== false || str_starts_with(basename($file), '.'))
 			return false;
 
         return true;
@@ -67,7 +68,8 @@ final class Security
             'application/x-httpd-php', 'application/x-php', 'text/x-php', 'application/php', 'text/x-server-parsed-html',
             'application/x-cgi', 'application/x-perl', 'text/x-python', 'application/x-ruby', 'application/x-asp',
             'application/x-aspx', 'application/jsp', 'text/x-jsp', 'application/x-sh', 'application/x-shellscript',
-            'text/x-shellscript'
+            'text/x-shellscript', 'application/javascript', 'text/javascript', 'application/x-javascript', 'application/node',
+            'text/x-ruby'
         ];
 
         if(in_array($mime, $threats))
