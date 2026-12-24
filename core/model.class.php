@@ -2151,8 +2151,11 @@ class Model extends ModelBase
 				$this -> db -> query("DELETE FROM `".$object -> getProperty("linking_table")."` 
 						  		      WHERE `".$object -> getOppositeId()."`='".$id."'");
 		
-		$versions = new Versions($this -> getModelClass(), $id);
-		$versions -> clean() -> cleanFiles($content, $this -> defineFilesTypesFields());
+		if(is_array($content))
+		{
+			$versions = new Versions($this -> getModelClass(), $id);
+			$versions -> clean() -> cleanFiles($content, $this -> defineFilesTypesFields());
+		}
 
 		if(!$in_transaction)
 			$this -> db -> commitTransaction();
