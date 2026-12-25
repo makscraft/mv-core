@@ -717,7 +717,8 @@ body:has(#container.dark-theme){background-color: #151515; color: #d4d4d4;}
 
     .form-errors, div.images-error{background-color: #e7888908; border-color: #e788891a; color: #e78889;}
     #model-table-form td.quick-error-value input{background-color: #e7888908; border-color: #e78889;}
-    .model-elements-form td.error-field > *{border-color: #e788891a !important; background-color: #e7888908 !important;}
+    .model-elements-form td.error-field > *:not(div), .model-elements-form td.error-field > .m2m-wrapper select.m2m-selected{
+    border-color: #e788891a !important; background-color: #e7888908 !important;}
     .flash-message{color: #fabdf6; background-color: #fabdf608;}
     .flash-message.success{background-color: #96ed9c08; border-color: #96ed9c1a; color: #96ed9c;}
     .flash-message.info{color: #c0dbf7; background-color: #c0dbf708;}

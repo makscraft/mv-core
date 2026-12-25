@@ -117,7 +117,7 @@ class ManyToManyModelElement extends ModelElement
 		if(!is_array($this -> all_ids_and_names))
 			$this -> all_ids_and_names = $this -> getDataOfManyToMany(); //All names and ids of elements
 			
-		if(!count($this -> selected_ids))
+		if(!count($this -> selected_ids) && Http::isGetRequest())
 			$this -> selected_ids = $this -> getSelectedValues(); //Selected elements (rows) in linking table
 			
 		if($this -> display_table) //The flag is also the number of columns to split the table
