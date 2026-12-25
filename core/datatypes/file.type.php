@@ -87,6 +87,7 @@ class FileModelElement extends CharModelElement
 			}
 
 			$extension = $this -> uploaded_file_data['extension'];
+			$extension = $extension === 'jpeg' ? 'jpg' : $extension;
 			
 			if(count($this -> allowed_extensions) && !in_array($extension, $this -> allowed_extensions))
 				$this -> error = $this -> chooseError('allowed_extensions', '{wrong-'.($is_image ? 'images' : 'file').'-type}');
@@ -107,8 +108,33 @@ class FileModelElement extends CharModelElement
 			}
 		}
 		else if($this -> value)
+		{
+			$extension = Service::getExtension($this -> value);
+			$extension = $extension === 'jpeg' ? 'jpg' : $extension;
+			
+			if([] === $allowed_extensions = $this -> allowed_extensions)
+				$allowed_extensions = Registry::get($is_image ? 'AllowedImages' : 'AllowedFiles');
+
+			if([] === $allowed_mime_types = $this -> allowed_mime_types)
+				$allowed_mime_types = $is_image ? Registry::get('DefaultImagesMimeTypes') : [];
+
+			if(null === $max_size = $this -> max_size)
+				$max_size = Registry::get($is_image ? 'MaxImageSize' : 'MaxFileSize');
+
 			if(self::checkTmpFileBeforeUpload($this -> value, $is_image) === false)
 				$this -> error = $this -> chooseError('allowed_mime_types', '{wrong-filemanager-type}');
+			else if(!in_array($extension, $allowed_extensions))
+				$this -> error = $this -> chooseError('allowed_extensions', '{wrong-'.($is_image ? 'images' : 'file').'-type}');			
+			else if(filesize($this -> value) > $max_size)
+				$this -> error = $this -> chooseError('max_size', '{too-heavy-'.($is_image ? 'image' : 'file').'}');
+			else if(!empty($allowed_mime_types))
+			{
+        		$mime = finfo_file(finfo_open(FILEINFO_MIME_TYPE), $this -> value);
+
+				if(!in_array($mime, $allowed_mime_types))
+					$this -> error = $this -> chooseError('allowed_mime_types', '{wrong-files-type}');
+			}
+		}
 
 		return $this;
 	}
