@@ -59,7 +59,7 @@ class MultiImagesModelElement extends CharModelElement
 		$checked = [];
 		
 		foreach($images as $image)
-			if(Security::checkFileMimeType($image['image'], 'image') && Security::checkFilePath($image['image']))
+			if(Security::checkFilePath($image['image']) && Security::checkFileMimeType($image['image'], 'image'))
 				$checked[] = $image;
 
 		$this -> value = empty($checked) ? null : json_encode($checked);

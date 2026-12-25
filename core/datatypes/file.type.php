@@ -88,13 +88,13 @@ class FileModelElement extends CharModelElement
 
 			$extension = $this -> uploaded_file_data['extension'];
 			$extension = $extension === 'jpeg' ? 'jpg' : $extension;
-			
-			if(count($this -> allowed_extensions) && !in_array($extension, $this -> allowed_extensions))
+
+			if(!Security::checkFilePath($this -> uploaded_file_data['tmp_name']))
+				$this -> error = '{wrong-filemanager-type}';
+			else if(count($this -> allowed_extensions) && !in_array($extension, $this -> allowed_extensions))
 				$this -> error = $this -> chooseError('allowed_extensions', '{wrong-'.($is_image ? 'images' : 'file').'-type}');
 			else if(count($this -> allowed_mime_types) && !in_array($this -> uploaded_file_data['mime_type'], $this -> allowed_mime_types))
 				$this -> error = $this -> chooseError('allowed_mime_types', '{wrong-filemanager-type}');
-			else if(!Security::checkFilePath($this -> uploaded_file_data['tmp_name']))
-				$this -> error = '{wrong-filemanager-type}';
 			else if($this -> max_size && $this -> max_size < filesize($this -> uploaded_file_data['tmp_name']))
 				$this -> error = $this -> chooseError('max_size', '{too-heavy-'.($is_image ? 'image' : 'file').'}');
 	  		else if(!$is_image)
@@ -111,7 +111,7 @@ class FileModelElement extends CharModelElement
 		{
 			$extension = Service::getExtension($this -> value);
 			$extension = $extension === 'jpeg' ? 'jpg' : $extension;
-			
+
 			if([] === $allowed_extensions = $this -> allowed_extensions)
 				$allowed_extensions = Registry::get($is_image ? 'AllowedImages' : 'AllowedFiles');
 
