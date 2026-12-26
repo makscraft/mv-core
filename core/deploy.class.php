@@ -63,6 +63,9 @@ class Deploy
 
     public function isAllowed(): bool
     {
+        if(!isset($this -> state['configs']['allowed']) || $this -> state['configs']['allowed'] !== true)
+            return false;
+
         $ips = $this -> state['configs']['allowed_ips'] ?? [];
 
         if(Http::isLocalHost() || empty($ips))
@@ -228,7 +231,7 @@ class Deploy
 
     public function runDeploy()
     {
-        if(!count($this -> state['update']) || !$this -> isAllowed())
+        if(empty($this -> state['update']) || !$this -> isAllowed())
             return $this;
 
         $root = $this -> state['settings']['root_path'];
