@@ -21,6 +21,8 @@ class FileModelElement extends CharModelElement
 	protected array $allowed_extensions = [];
 	
 	protected array $allowed_mime_types = [];
+
+	protected array $properties = [];
 	
 	public function setAllowedExtensions(array $values)
 	{
@@ -38,12 +40,35 @@ class FileModelElement extends CharModelElement
 
 	public function setValue(mixed $file)
 	{
+		$this -> drop();
+
 		if(is_string($file) && $file !== '' && Security::checkFilePath($file))
 			$this -> value = $file;
 		else
 			$this -> value = null;
         
-        return $this;
+        return $this -> obtainFileValueProperties();
+	}
+
+	public function obtainFileValueProperties()
+	{
+		if(is_string($this -> value) && is_file($this -> value))
+		{
+			$this -> properties = [
+				'name' => basename($this -> value),
+				'path' => realpath($this -> value),
+				'extension' => Service::getExtension($this -> value),
+				'mime' => finfo_file(finfo_open(FILEINFO_MIME_TYPE), $this -> value),
+				'size' => filesize($this -> value)
+			];
+
+			if($this -> properties['extension'] === 'jpeg')
+				$this -> properties['extension'] = 'jpg';
+
+			$this -> properties['hash'] = Service::fastHash(json_encode($this -> properties));
+		}
+
+		return $this;
 	}
 
 	public function drop()
@@ -53,6 +78,7 @@ class FileModelElement extends CharModelElement
 		$this -> uploaded_file_data = null;
 		$this -> multiple_files = [];
 		$this -> multiple_files_uploaded = [];
+		$this -> properties = [];
 
 		return $this;
 	}
@@ -109,8 +135,7 @@ class FileModelElement extends CharModelElement
 		}
 		else if($this -> value)
 		{
-			$extension = Service::getExtension($this -> value);
-			$extension = $extension === 'jpeg' ? 'jpg' : $extension;
+			$this -> obtainFileValueProperties();
 
 			if([] === $allowed_extensions = $this -> allowed_extensions)
 				$allowed_extensions = Registry::get($is_image ? 'AllowedImages' : 'AllowedFiles');
@@ -123,17 +148,13 @@ class FileModelElement extends CharModelElement
 
 			if(self::checkTmpFileBeforeUpload($this -> value, $is_image) === false)
 				$this -> error = $this -> chooseError('allowed_mime_types', '{wrong-filemanager-type}');
-			else if(!in_array($extension, $allowed_extensions))
+			else if(!in_array($this -> properties['extension'], $allowed_extensions))
 				$this -> error = $this -> chooseError('allowed_extensions', '{wrong-'.($is_image ? 'images' : 'file').'-type}');			
-			else if(filesize($this -> value) > $max_size)
+			else if($this -> properties['size'] > $max_size)
 				$this -> error = $this -> chooseError('max_size', '{too-heavy-'.($is_image ? 'image' : 'file').'}');
 			else if(!empty($allowed_mime_types))
-			{
-        		$mime = finfo_file(finfo_open(FILEINFO_MIME_TYPE), $this -> value);
-
-				if(!in_array($mime, $allowed_mime_types))
+				if(!in_array($this -> properties['mime'], $allowed_mime_types))
 					$this -> error = $this -> chooseError('allowed_mime_types', '{wrong-files-type}');
-			}
 		}
 
 		return $this;
@@ -146,8 +167,7 @@ class FileModelElement extends CharModelElement
 	
 	public function setUploadedFileData(?array $data)
 	{
-		$this -> value = null;
-		$this -> error = null;
+		$this -> drop();
 		$this -> uploaded_file_data = $data;
 
 		return $this;
@@ -323,7 +343,9 @@ class FileModelElement extends CharModelElement
 			chmod($target_path, 0664);
 		}
 
+		$this -> drop();
 		$this -> value = is_file($target_path) ? $target_path : null;
+		$this -> obtainFileValueProperties();
 
 		return $this -> value;
 	}
