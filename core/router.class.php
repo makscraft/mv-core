@@ -39,13 +39,15 @@ class Router
    	public function __construct()
    	{ 	
 	 	//Cuts off the GET parameters and index.php from the url
-      	$url = Http::fromServer('REQUEST_URI');
-      	$url = str_replace(["'", 'index.php', '?'.Http::fromServer('QUERY_STRING', '')], '', $url);
-      	$parts = ($url != '/') ? explode('/', $url) : [];
+      	if(false === $url = parse_url(Http::fromServer('REQUEST_URI', ''), PHP_URL_PATH))
+			$url = '/';
+
+		$url = str_replace(["'", 'index.php'], '', $url);
+      	$parts = $url !== '/' ? explode('/', $url) : [];
       	
       	//Splits the url into single parts
       	foreach($parts as $part)
-      		if(trim($part) != '')
+      		if(trim($part) !== '')
       			$this -> url_parts[] = trim($part);
       	
       	//Cuts off application folder from url (if the site is not in the root folder of domain)

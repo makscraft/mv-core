@@ -168,7 +168,7 @@ class Builder
 	 */
 	public function reload(string $part = '')
 	{
-		$path = str_replace([Http::fromServer('QUERY_STRING', ''), '?'], '', Http::fromServer('REQUEST_URI', ''));
+		$path = parse_url(Http::fromServer('REQUEST_URI', ''), PHP_URL_PATH);
 		
 		header('Location: '.$path.$part);
 		exit();		

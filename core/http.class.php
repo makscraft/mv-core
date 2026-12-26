@@ -222,7 +222,7 @@ class Http
      */
     static public function reload(string $get_params = '')
     {
-        $url = str_replace('?'.Http::fromServer('QUERY_STRING', ''), '', Http::fromServer('REQUEST_URI', ''));
+        $url = parse_url(Http::fromServer('REQUEST_URI', ''), PHP_URL_PATH);
         $url = preg_replace('/\/$/', '', $url);
 
         if($get_params !== '')
