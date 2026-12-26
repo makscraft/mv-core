@@ -173,6 +173,8 @@ class Deploy
 
         $this -> migrations -> scanModels($models);
         $this -> state['migrations'] = $this -> migrations -> getMigrationsQuantity();
+
+        return $this;
     }
 
     public function backup()
