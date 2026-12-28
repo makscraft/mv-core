@@ -863,7 +863,7 @@ class Form
 			$type = $this -> fields[$name] -> getType();
 			
 			if($type === 'char' && is_array($this -> captcha) && $this -> captcha['field'] === $name)
-				$html = "<img src=\"".$this -> captcha['path']."\" />\n".$html;
+				$html = "<img src=\"".$this -> captcha['path']."\" loading=\"lazy\" />\n".$html;
 			else if($type === 'file' && $this -> fields[$name] -> getProperty('multiple'))
 				$html = $this -> fields[$name] -> displayMultipleFilesHtml();
 			
