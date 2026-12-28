@@ -287,7 +287,7 @@ class Cache
 		foreach($files as $file)
 			if(is_file($folder.$file) && strpos($file, $key.'-') === 0)
 				if(Service::getExtension($file) === 'php')
-					unlink($folder.$file);
+					Filemanager::deleteFile($folder.$file);
 	}
 
 	/**
@@ -295,7 +295,7 @@ class Cache
 	 */
 	static public function saveConfigCacheIntoFile(array $data, string $file_key)
 	{
-		$cache_folder = Registry:: get('IncludePath').'userfiles/cache/';
+		$cache_folder = Registry::get('IncludePath').'userfiles/cache/';
 		
 		if(!is_dir($cache_folder))
 			Filemanager::createDirectory($cache_folder);
@@ -318,17 +318,6 @@ class Cache
 	static public function emptyCacheDirectory()
 	{
 		$cache_folder = Registry:: get('IncludePath').'userfiles/cache/';
-
-		if(!is_dir($cache_folder))
-			return;
-		
-		$objects = scandir($cache_folder);
-
-		foreach($objects as $object)
-			if($object != '.' && $object != '..')
-				if(is_file($cache_folder.$object))
-					unlink($cache_folder.$object);
-				else
-					Installation::removeDirectory($cache_folder.$object);
+		Filemanager::emptyDirectory($cache_folder);
 	}
 }

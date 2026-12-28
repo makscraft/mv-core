@@ -334,7 +334,7 @@ class CacheMedia
 
         foreach($files as $file)
             if(strpos($file, $begin) !== 0 && Service::getExtension($file) === $type)
-                unlink(self::$folder.$file);
+                Filemanager::deleteFile(self::$folder.$file);
     }
 
     /**

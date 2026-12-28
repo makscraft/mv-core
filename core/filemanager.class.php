@@ -353,7 +353,7 @@ class Filemanager
 							$tmp_file = $tmp.'/'.Service::fastHash($file).'.'.$extension;
 							copy($file, $tmp_file);
 							$thumb = $imager -> compress($tmp_file, 'filemanager', 60, 60);
-							unlink($tmp_file);
+							self::deleteFile($tmp_file);
 
 							if($thumb)
 								$params = "<img src=\"".$thumb."\" alt=\"".basename($thumb)."\" />\n";
@@ -721,7 +721,7 @@ class Filemanager
 								
 				if($file == $image_name)
 				{
-					@unlink($sub_dir.'/'.$image_name);
+					self::deleteFile($sub_dir.'/'.$image_name);
 					break;
 				}
 			}
@@ -872,7 +872,7 @@ class Filemanager
 				if(is_dir($directory.DIRECTORY_SEPARATOR.$object) && !is_link($directory.DIRECTORY_SEPARATOR.$object))
 					self::removeDirectory($directory.DIRECTORY_SEPARATOR.$object);
 				else
-					unlink($directory. DIRECTORY_SEPARATOR.$object); 
+					self::deleteFile($directory. DIRECTORY_SEPARATOR.$object); 
 			} 
 		}
 		
@@ -953,7 +953,7 @@ class Filemanager
 			return false;
 		
 		if(is_file($path))
-			return unlink($path);
+			return self::deleteFile($path);
 		else if(is_dir($path))
 			return self::removeDirectory($path);
 		

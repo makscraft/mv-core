@@ -158,7 +158,7 @@ class Log extends Model
 			return $newest['file'];
 
 		if($total >= self::LOG_FILES_LIMIT)
-			unlink($folder.$oldest['file']);
+			Filemanager::deleteFile($folder.$oldest['file']);
 
 		$number = str_replace([$template, '.log'], '', $newest['file']);
 		$number = ($number === '' ? 0 : intval($number)) + 1;

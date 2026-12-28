@@ -286,7 +286,7 @@ class Versions
 				foreach($files as $real_file) //Deletes files of record
 					if($real_file && is_file($real_file))
 						if(self::checkModelFilesCopies($real_file))
-							@unlink($real_file);
+							Filemanager::deleteFile($real_file);
 			}
 	}
 	
