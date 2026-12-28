@@ -149,6 +149,12 @@ class Deploy
     public function findNewMigrations()
     {
         $path = $this -> state['settings']['update_path'].'models';
+        $config_models = $this -> state['settings']['update_path'].'config/models.php';
+
+        if(!is_file($config_models))
+            $config_models = Registry::get('IncludePath').'config/models.php';
+
+        $config_models = Registry::loadConfigurationFileData($config_models);
 
         if(!is_dir($path) || !$this -> state['configs']['run_migrations'])
             return [];
@@ -157,20 +163,28 @@ class Deploy
         
         foreach(self::getDirectoryContent($path) as $file)
         {
-            $class_name = Registry::camelCaseClassName(explode('.', basename($file))[0]);
-            $snake_case = Registry::snakeCaseClassName($class_name);
+            if(!is_file($file))
+                continue;
+
+            $camel_case = Registry::camelCaseClassName(explode('.', basename($file))[0]);
+            $snake_case = Registry::snakeCaseClassName($camel_case);
+
+            if(!in_array($camel_case, $config_models) && !in_array($snake_case, $config_models) && 
+               !in_array(strtolower($camel_case), $config_models))
+               continue;
+            
             require $file;
-            $models[$class_name] = null;
+            $models[$camel_case] = null;
 
-            Registry::add('ModelsLower', strtolower($class_name), $snake_case);
+            Registry::add('ModelsLower', strtolower($camel_case), $snake_case);
         }
 
-        foreach(array_keys($models) as $class_name)
+        foreach(array_keys($models) as $camel_case)
         {
-            $snake_case = Registry::snakeCaseClassName($class_name);
-            $models[$class_name] = (new $class_name) -> setTable($snake_case);
+            $snake_case = Registry::snakeCaseClassName($camel_case);
+            $models[$camel_case] = (new $camel_case) -> setTable($snake_case);
         }
-
+        
         $this -> migrations -> scanModels($models);
         $this -> state['migrations'] = $this -> migrations -> getMigrationsQuantity();
 
