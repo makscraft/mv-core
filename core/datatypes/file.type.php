@@ -115,7 +115,7 @@ class FileModelElement extends CharModelElement
 			$extension = $this -> uploaded_file_data['extension'];
 			$extension = $extension === 'jpeg' ? 'jpg' : $extension;
 
-			if(!Security::checkFilePath($this -> uploaded_file_data['tmp_name']))
+			if(!is_uploaded_file($this -> uploaded_file_data['tmp_name']))
 				$this -> error = '{wrong-filemanager-type}';
 			else if(count($this -> allowed_extensions) && !in_array($extension, $this -> allowed_extensions))
 				$this -> error = $this -> chooseError('allowed_extensions', '{wrong-'.($is_image ? 'images' : 'file').'-type}');
