@@ -28,7 +28,7 @@ div.footer-title a{color: #fff !important;}
     #models-buttons span, #user-settings li a{color: #3f8fe5;}
     #models-buttons span small{background: #3f8fe5;}
     #user-settings #change-theme{background: #fff;}
-    #header-search input.search-button, .button-create, .button-light, #submit-button, #continue-button, #create-edit-button, 
+    #header-search input.search-button, .button-create, .button-light, .button-list, #submit-button, #continue-button, #create-edit-button, 
     #top-save-button, #filters-submit, .pager a.active, .pager a:hover{background-color: #858f9c70 !important; color: #fff;}
     
     #index-icons ul li a, #index-icons ul li a span{color: #d4d4d4;}
