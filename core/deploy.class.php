@@ -102,7 +102,7 @@ class Deploy
 
     public function findCurrentUpdateContents(): bool|array
     {
-        $files = self::getDirectoryContent($this -> state['settings']['update_path']);
+        $files = Filemanager::getDirectoryContent($this -> state['settings']['update_path']);
         $filemanager = new Filemanager();
 
         foreach($files as $file)
@@ -119,8 +119,8 @@ class Deploy
                     $this -> state['size'] += $filemanager -> defineFolderSize($file);
                 }
             }
-
-        if(count($this -> state['update']) === 0 || $this -> state['size'] === 0)
+        
+        if(empty($this -> state['update']) || $this -> state['size'] === 0)
             return false;
 
         return $this -> state['update'];
@@ -161,7 +161,7 @@ class Deploy
 
         $models = [];
         
-        foreach(self::getDirectoryContent($path) as $file)
+        foreach(Filemanager::getDirectoryContent($path) as $file)
         {
             if(!is_file($file))
                 continue;
@@ -197,7 +197,7 @@ class Deploy
         $this -> state['backup'] = $this -> state['settings']['backup_path'].$name.DIRECTORY_SEPARATOR;
         Filemanager::createDirectory($this -> state['backup']);
 
-        $files = self::getDirectoryContent($this -> state['settings']['root_path']);
+        $files = Filemanager::getDirectoryContent($this -> state['settings']['root_path']);
 
         foreach($files as $file)
             if($this -> allowForUpdate($file))
@@ -210,7 +210,7 @@ class Deploy
     {
         $backups = [];
 
-        $files = self::getDirectoryContent($this -> state['settings']['backup_path']);
+        $files = Filemanager::getDirectoryContent($this -> state['settings']['backup_path']);
         $filemanager = new Filemanager();
 
         foreach($files as $file)
@@ -287,21 +287,4 @@ class Deploy
         
 	    return $count;
 	}
-
-    /**
-     * Lists the directory files and folders.
-     * @param string $path absolute directory path
-     */
-    static public function getDirectoryContent(string $path): array
-    {
-        $files = [];
-        $path = preg_replace('/\/$/', '', $path);
-
-        foreach(scandir($path) as $file)
-	        if($file !== '.' && $file !== '..')
-                if(is_file($path.'/'.$file) || is_dir($path.'/'.$file))
-                    $files[] = $path.'/'.$file;
-
-        return $files;
-    }
 }

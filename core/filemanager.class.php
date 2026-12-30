@@ -757,7 +757,7 @@ class Filemanager
 		
 		$count = 0;
 				
-		while(false !== ($file = readdir($descriptor)))
+		while(false !== $file = readdir($descriptor))
 		{
 			if($file === '.')
 				continue;
@@ -824,6 +824,34 @@ class Filemanager
 		return $files;
 	}
 
+    /**
+     * Lists the directory files and folders.
+     * @param string $path absolute directory path
+     * @param bool $sorted a-z sort of the result with directories first
+     */
+    static public function getDirectoryContent(string $path, bool $sorted = true): array
+    {
+        $files = [];
+        $path = preg_replace('/\/$/', '', $path);
+
+        foreach(scandir($path) as $file)
+	        if($file !== '.' && $file !== '..')
+                if(is_file($path.'/'.$file) || is_dir($path.'/'.$file))
+                    $files[] = $path.'/'.$file;
+
+        if($sorted)
+        {
+            usort($files, function(string $a, string $b): int {
+                $a_is_dir = is_dir($a);
+                $b_is_dir = is_dir($b);
+
+                return ($b_is_dir <=> $a_is_dir) ?: strnatcasecmp($a, $b);
+            });        
+        }
+
+        return $files;
+    }	
+
 	/**
 	 * Saves passed content into file according to current OS.
 	 * @return bool if success
@@ -850,7 +878,6 @@ class Filemanager
 		catch(Throwable $error)
 		{
 			Filemanager::deleteFile($temp_file);
-
 			return false;
 		}
 	}

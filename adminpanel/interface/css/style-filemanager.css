@@ -42,7 +42,7 @@ div.system-sections section ul.info ul{display: flex; flex-direction: column; ga
 ol.deploy-migrations{display: flex; flex-direction: column; gap: 10px; align-items: flex-start;}
 ol.deploy-migrations li{list-style: decimal; list-style-position: inside;}
 
-div.backups-list{display: flex; flex-direction: column; gap: 14px;}
+div.backups-list{display: flex; flex-direction: column; gap: 20px;}
 div.backups-list > div{display: flex; flex-direction: column; gap: 3px; align-items: flex-start;}
 div.backups-list > div div.name{font-size: 16px; font-weight: 500;}
 div.backups-list > div button{padding: 4px 14px; margin-top: 4px;}
