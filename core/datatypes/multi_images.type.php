@@ -114,13 +114,16 @@ class MultiImagesModelElement extends CharModelElement
 		
 		$html .= "</div>\n";
 
+		$max_size = ini_get('post_max_size');
+		$max_size = preg_replace('/\D/', '', $max_size) * 1024 * 1024;
+		$max_size_text = ' ('.I18n::convertFileSize($max_size).')';
 		$maximum = ini_get('max_file_uploads');
 		$maximum = $maximum <= 20 ? $maximum : 20;
 		$value = $this -> value && $this -> value != '[]' ? Service::encodeBase64(strval($this -> value)) : '';
 		
 		$html .= "<div class=\"upload-buttons\">\n<div class=\"upload-one\" ";
-		$html .= "data-max-quantity=\"".$maximum."\">\n";
-		$html .= "<p class=\"upload-text\">".I18n::locale('maximum-files-one-time', ['number' => $maximum])."</p>\n";
+		$html .= "data-max-quantity=\"".$maximum."\" data-max-size=\"".$max_size."\">\n";
+		$html .= "<p class=\"upload-text\">".I18n::locale('maximum-files-one-time', ['number' => $maximum]).$max_size_text.".</p>\n";
 		$html .= "<input type=\"file\" multiple class=\"multi-images-upload\" accept=\"image/*\" ";
 		$html .= "data=\"".$this -> name."[]\" />\n";
 		$html .= "<input type=\"hidden\" name=\"".$this -> name."\" value=\"".$value."\" /></div>\n";

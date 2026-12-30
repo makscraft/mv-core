@@ -225,19 +225,24 @@ $(document).ready(function()
 
 	$('form div.images-area input.multi-images-upload').on('change', async function()
 	{
-		let maximum = parseInt($(this).parent().attr('data-max-quantity'));
+		let max_files = parseInt($(this).parent().attr('data-max-quantity'));
+		let max_size = parseInt($(this).parent().attr('data-max-size'));
 		let files = $(this)[0].files;
+		let total_size = 0;
+
+		for(var file of files)
+			total_size += file.size;		
 
 		if(files.length === 0)
 			return;
-		else if(files.length > maximum)
+		else if(files.length > max_files || total_size > max_size)
 		{
 			$.modalWindow.open($(this).parent().text(), {css_class: 'alert'});
 			$(this).val('');
 
 			return;
 		}
-
+		
 		let _this = $(this);
 		let element_area_id = '#' + $(this).parents('div.images-area').attr('id');
 		let loader = $(this).parents('div.upload-buttons');
