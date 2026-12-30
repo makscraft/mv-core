@@ -49,17 +49,16 @@ if(Http::isPostRequest())
 	foreach($form -> getErrors() as $error)
 		$errors[] = $form -> displayOneError($error);
 	
-	if(!count($errors) && $form -> password != $form -> password_repeat)
+	if(empty($errors) && $form -> password != $form -> password_repeat)
 		$errors[] = I18n::locale('passwords-must-match');
 	
-	if(Session::get('ajax-token') != Login::getAjaxInitialToken())
-		$errors[] = I18n::locale('error-wrong-token');
-	else if(Http::fromPost('js_token') != Login::getJavaScriptToken())
-		$errors[] = I18n::locale('error-wrong-token');
-	else if(Http::fromPost('admin_login_csrf_token') != Login::getTokenCSRF())
-		$errors[] = I18n::locale('error-wrong-token');
+	if(empty($errors))
+		if(!Security::checkHashValues(Session::get('ajax-token'), Login::getAjaxInitialToken()) || 
+		   !Security::checkHashValues(Login::getJavaScriptToken(), Http::fromPost('js_token')) || 
+		   !Security::checkHashValues(Login::getTokenCSRF(), Http::fromPost('admin_login_csrf_token')))
+		   $errors[] = I18n::locale('error-wrong-token');
 	
-	if(!count($errors))
+	if(empty($errors))
 	{
 		$login -> saveNewPassword(Session::get('change-password'), $form -> password);
 		Session::remove('change-password');
@@ -87,7 +86,7 @@ include $registry -> getSetting('IncludeAdminPath')."login/login-header.php";
                      <input class="password" type="password" name="password_repeat" value="<?php echo $form -> password_repeat; ?>" autocomplete="off" />
                   </div>
                   <div class="submit">
-                     <input class="submit" type="submit" value="<?php echo I18n::locale('restore'); ?>" />
+                     <input class="submit" type="button" value="<?php echo I18n::locale('restore'); ?>" />
                      <input type="hidden" name="admin_login_csrf_token" value="<?php echo $login -> getTokenCSRF(); ?>" />
                   </div>
                   <div class="cancel">

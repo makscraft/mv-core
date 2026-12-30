@@ -7,6 +7,12 @@ $(document).ready(function()
 
    $("form.login-form input.submit").on("click", function()
    {
+      if(!$(this).hasClass('ajax'))
+      {
+         $("form.login-form").submit();
+         return;
+      }
+
       $.ajax({
            type: "POST",
            dataType: "json",

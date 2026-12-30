@@ -571,7 +571,7 @@ class Form
 				else
 					$compare = Session::has($captcha_key) ? Session::get($captcha_key) : Session::getValueDirectly($captcha_key);
 
-				if($compare !== $value)
+				if(!Security::checkHashValues($compare, $value))
 					$this -> addError(I18n::locale('wrong-captcha').'.', $this -> captcha['field']);				
 			}
 
@@ -1336,8 +1336,7 @@ class Form
 			return $token;
 		}
 	}
-
-
+	
 	//Ajax CSRF token
 	
 	/**
@@ -1403,7 +1402,7 @@ class Form
 	 */
 	public function checkAjaxTokenCSRF()
 	{
-		return Http::fromPost('csrf_ajax_token') === self::$ajax_csrf_token;
+		return Security::checkHashValues(self::$ajax_csrf_token, Http::fromPost('csrf_ajax_token'));
 	}
 
 
@@ -1467,7 +1466,7 @@ class Form
 	 */
 	public function checkTokenCSRF()
 	{
-		return Http::fromPost('csrf_individual_token') === $this -> csrf_token;
+		return Security::checkHashValues($this -> csrf_token, Http::fromPost('csrf_individual_token'));
 	}
 
 
@@ -1540,7 +1539,7 @@ class Form
 	 */
 	public function checkJqueryToken()
 	{
-	    return Http::fromPost('jquery_check_code') === self::$jquery_token;
+	    return Security::checkHashValues(self::$jquery_token, Http::fromPost('jquery_check_code'));
 	}
 
 

@@ -21,7 +21,7 @@ else
 	I18n::setRegion($region);
 }
 
-if(Http::fromGet('logout') === Login::getLogoutToken())
+if(Security::checkHashValues(Login::getLogoutToken(), Http::fromGet('logout')))
 {	
    $login -> logoutUser() -> cancelRemember();
    
@@ -58,7 +58,7 @@ include $registry -> getSetting('IncludeAdminPath')."login/login-header.php";
                      <label for="remember-login"><?php echo I18n::locale('remember-me'); ?></label>                              
                   </div>
                   <div class="submit">
-                     <input class="submit" type="button" value="<?php echo I18n::locale('login-action'); ?>" />
+                     <input class="submit ajax" type="button" value="<?php echo I18n::locale('login-action'); ?>" />
                      <input type="hidden" name="admin_login_csrf_token" value="<?php echo Login::getTokenCSRF(); ?>" />
                   </div>
                   <div class="remind">

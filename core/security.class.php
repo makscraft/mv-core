@@ -38,6 +38,20 @@ final class Security
         return true;
     }
 
+    static public function checkHashValues(mixed $known, mixed $check): bool
+    {
+        if(!is_string($known) || !is_string($check))
+            return false;
+
+        $known = trim($known);
+        $check = trim($check);
+
+        if($known === '' || $check === '')
+            return false;
+
+        return hash_equals($known, $check);
+    }
+
     static public function checkFilePath(string $file): bool
     {
         if(!is_file($file) || mb_strpos(basename($file), '.') === false)

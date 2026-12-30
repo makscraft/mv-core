@@ -9,7 +9,7 @@ $email = htmlspecialchars(Http::fromPost('email', ''), ENT_QUOTES);
    </div>
    <?php include $registry -> getSetting('IncludeAdminPath')."login/captcha.php"; ?>
   <div class="submit">
-     <input class="submit" type="submit" value="<?php echo I18n::locale('restore'); ?>" />
+     <input class="submit" type="button" value="<?php echo I18n::locale('restore'); ?>" />
      <input type="hidden" name="admin_login_csrf_token" value="<?php echo $login -> getTokenCSRF(); ?>" />
   </div>
   <div class="cancel">

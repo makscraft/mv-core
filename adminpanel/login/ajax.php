@@ -46,17 +46,9 @@ if(Http::requestHas('login', 'password'))
 		if($login_attempts < Login::ATTEMPTS_NUMBER)
 			$login -> addNewLoginAttempt($login_filled);
 
-		if(Session::get('ajax-token') != Login::getAjaxInitialToken())
-		{
-			$errors[] = I18n::locale('error-wrong-token');
-			$result['action'] = 'reload';
-		}
-		else if(Http::fromPost('js_token') != Login::getJavaScriptToken())
-		{
-			$errors[] = I18n::locale('error-wrong-token');
-			$result['action'] = 'reload';
-		}
-		else if(Http::fromPost('admin_login_csrf_token') != Login::getTokenCSRF())
+		if(!Security::checkHashValues(Session::get('ajax-token'), Login::getAjaxInitialToken()) || 
+		   !Security::checkHashValues(Login::getJavaScriptToken(), Http::fromPost('js_token')) || 
+		   !Security::checkHashValues(Login::getTokenCSRF(), Http::fromPost('admin_login_csrf_token')))
 		{
 			$errors[] = I18n::locale('error-wrong-token');
 			$result['action'] = 'reload';

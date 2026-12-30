@@ -23,17 +23,13 @@ if(Http::isPostRequest())
 	else if(Http::fromPost('captcha') !== Session::get('captcha'))
 		$errors[] = I18n::locale('wrong-captcha').'.';
 
-	if(!count($errors))
-	{
-		if(Session::get('ajax-token') != Login::getAjaxInitialToken())
-			$errors[] = I18n::locale('error-wrong-token');
-		else if(Http::fromPost('js_token') != Login::getJavaScriptToken())
-			$errors[] = I18n::locale('error-wrong-token');
-		else if(Http::fromPost('admin_login_csrf_token') != Login::getTokenCSRF())
-			$errors[] = I18n::locale('error-wrong-token');
-	}
+	if(empty($errors))
+		if(!Security::checkHashValues(Session::get('ajax-token'), Login::getAjaxInitialToken()) || 
+		   !Security::checkHashValues(Login::getJavaScriptToken(), Http::fromPost('js_token')) || 
+		   !Security::checkHashValues(Login::getTokenCSRF(), Http::fromPost('admin_login_csrf_token')))
+		   $errors[] = I18n::locale('error-wrong-token');
 
-	if(!count($errors))
+	if(empty($errors))
 	{
 		$admin_data = $login -> checkUserEmail($email);
 		
