@@ -8,17 +8,17 @@ imagecolorallocate($image, 255, 255, 255);
 
 $symbols_color = imagecolorallocate($image, 17, 17, 17);
 $font = dirname(__FILE__).'/font.ttf';     
-$symbols = mt_rand(5, 7);
+$symbols = random_int(5, 7);
 
 for($i = 0; $i < $symbols; $i++) 
 {
-    $number = mt_rand(0, 9);
+    $number = random_int(0, 9);
     $captcha .= $number;
-    $angle = mt_rand(-25, 25);
+    $angle = random_int(-25, 25);
     imagettftext($image, 19, $angle, 8 + 15 * $i, 23, $symbols_color, $font, $number);
 }
 
-$coordinates = ['x1' => 0, 'y1' => mt_rand(0, 30), 'x2' => 120, 'y2' => mt_rand(0, 30)];
+$coordinates = ['x1' => 0, 'y1' => random_int(0, 30), 'x2' => 120, 'y2' => random_int(0, 30)];
 imageline($image, $coordinates['x1'], $coordinates['y1'], $coordinates['x2'], $coordinates['y2'], $symbols_color);
 
 Session::set('captcha', $captcha);

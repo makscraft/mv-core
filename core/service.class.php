@@ -165,7 +165,7 @@ class Service
 		$string = ""; //Result string
 
 		for($i = 0; $i < $length; $i ++)
-			$string .= $chars[mt_rand(0, $number)]; //Adds next random symbol
+			$string .= $chars[random_int(0, $number)]; //Adds next random symbol
 		
 		return $string; 		
 	}
@@ -189,7 +189,7 @@ class Service
 		$string = '';
 			
 		for($i = 0; $i < $length; $i ++)
-			$string .= $chars[mt_rand(0, $number)];
+			$string .= $chars[random_int(0, $number)];
 				
 		return $string;
 	}

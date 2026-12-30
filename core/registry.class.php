@@ -345,7 +345,7 @@ class Registry
 		{
 			$message = "You must specify 'APP_TOKEN' setting in .env file, or 'SecretCode' ";
 			$message .= " setting in ~/config/setup.php file, at least 32 symbols.<br>";
-			$message .= "You can use this random code: ".Service::strongRandomString(mt_rand(32, 40));
+			$message .= "You can use this random code: ".Service::strongRandomString(random_int(32, 40));
 
 			Debug::displayError($message);
 		}				

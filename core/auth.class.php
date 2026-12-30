@@ -436,10 +436,10 @@ class Auth
         $base = self::getCryptoBase($record);
         $data_second = $base['secret'].$base['record_data'];
         
-        $first = Service::mixNumberWithLetters($record -> id + $base['id_offset'], $base['digits'] + mt_rand(30, 50));
+        $first = Service::mixNumberWithLetters($record -> id + $base['id_offset'], $base['digits'] + random_int(30, 50));
         $first = str_replace($base['first_separator'], '', $first);
         $second = preg_replace('/^\$2y\$14\$/', '', Service::makeHash($data_second, 14));
-        $third = Service::mixNumberWithLetters($base['browser_digits'], $base['digits'] + mt_rand(120, 150));
+        $third = Service::mixNumberWithLetters($base['browser_digits'], $base['digits'] + random_int(120, 150));
         $third = str_replace($base['second_separator'], '', $third);
 
         return $first.$base['first_separator'].$second.$base['second_separator'].$third;
@@ -485,10 +485,10 @@ class Auth
         $lifetime = time() + self::$containers[self::$current]['recover_password_lifetime'];
         $base = self::getCryptoBase($record);
         
-        $first = Service::mixNumberWithLetters($record -> id + $base['id_offset'], $base['digits'] + mt_rand(10, 20), true);
+        $first = Service::mixNumberWithLetters($record -> id + $base['id_offset'], $base['digits'] + random_int(10, 20), true);
         $first = str_replace($base['first_separator_flat'], '', $first);
         $second = Service::createHash($base['record_data'].$lifetime.$base['secret'].self::$current, 'gost');
-        $third = Service::mixNumberWithLetters(($lifetime - $base['filetime_offset']), mt_rand(10, 20), true);
+        $third = Service::mixNumberWithLetters(($lifetime - $base['filetime_offset']), random_int(10, 20), true);
         $third = str_replace($base['second_separator_flat'], '', $third);
         
         return $first.$base['first_separator_flat'].$second.$base['second_separator_flat'].$third;
@@ -567,10 +567,10 @@ class Auth
         $base = self::getCryptoBase();
         $email = $record -> $email_field;
         
-        $first = Service::mixNumberWithLetters($record -> id + $base['id_offset'], $base['digits'] + mt_rand(5, 10), true);
+        $first = Service::mixNumberWithLetters($record -> id + $base['id_offset'], $base['digits'] + random_int(5, 10), true);
         $first = str_replace($base['first_separator_flat'], '', $first);
         $second = Service::createHash($lifetime.$email.$base['secret'].self::$current, 'gost');
-        $third = Service::mixNumberWithLetters(($lifetime - $base['filetime_offset']), mt_rand(5, 10), true);
+        $third = Service::mixNumberWithLetters(($lifetime - $base['filetime_offset']), random_int(5, 10), true);
         $third = str_replace($base['second_separator_flat'], '', $third);
 
         return $first.$base['first_separator_flat'].$second.$base['second_separator_flat'].$third;
